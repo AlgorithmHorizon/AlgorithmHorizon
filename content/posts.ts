@@ -34,6 +34,58 @@ export type Post = {
 // light metadata list even as the catalogue grows toward 1,000 articles.
 export const posts: Post[] = [
   {
+    slug: 'retrieval-augmented-generation-explained', title: 'Retrieval-Augmented Generation Explained: Grounding AI Answers in Real Documents',
+    description: 'How chunking, embeddings, hybrid search and reranking ground AI answers in real documents — and where RAG still fails.',
+    category: 'Artificial Intelligence', date: '2026-12-28', tags: ['RAG', 'LLM', 'Embeddings', 'Vector Search', 'AI'],
+    readTime: 12, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/retrieval-augmented-generation-explained.jpg', popular: 99,
+    tools: [
+      { name: 'Word Counter', url: 'https://meridianparagon.com/word-counter', blurb: 'Count words and characters when sizing document chunks.' },
+      { name: 'Reading Time Calculator', url: 'https://meridianparagon.com/reading-time-calculator', blurb: 'Estimate how long a document takes to read.' },
+      { name: 'Remove Duplicate Lines', url: 'https://meridianparagon.com/remove-duplicate-lines', blurb: 'Clean duplicated lines before indexing your documents.' },
+      { name: 'Whitespace Cleaner', url: 'https://meridianparagon.com/whitespace-cleaner', blurb: 'Normalize messy whitespace in source text.' },
+      { name: 'Case Converter', url: 'https://meridianparagon.com/case-converter', blurb: 'Convert text case for consistent preprocessing.' },
+    ],
+  },
+  {
+    slug: 'how-search-engines-index-the-web', title: 'How Search Engines Index the Web: Crawling, Inverted Indexes and Ranking',
+    description: 'Crawling, rendering, inverted indexes and ranking signals explained: how search engines turn the web into instant answers.',
+    category: 'Web Development', date: '2026-12-28', tags: ['Search Engines', 'SEO', 'Crawling', 'Indexing', 'Ranking'],
+    readTime: 12, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/how-search-engines-index-the-web.jpg', popular: 97,
+    tools: [
+      { name: 'Meta Tag Generator', url: 'https://meridianparagon.com/meta-tag-generator', blurb: 'Generate the meta tags search engines read first.' },
+      { name: 'Open Graph Preview', url: 'https://meridianparagon.com/open-graph-preview', blurb: 'Preview how your page appears when shared.' },
+      { name: 'Robots.txt & Sitemap Generator', url: 'https://meridianparagon.com/robots-txt-sitemap-generator', blurb: 'Create robots.txt and sitemap files for crawlers.' },
+      { name: 'SERP Preview', url: 'https://meridianparagon.com/serp-preview', blurb: 'See how your title and description look in results.' },
+      { name: 'Keyword Density Checker', url: 'https://meridianparagon.com/keyword-density-checker', blurb: 'Check keyword usage across a page of text.' },
+    ],
+  },
+  {
+    slug: 'sql-vs-nosql-choosing-a-database', title: 'SQL vs NoSQL: How to Choose a Database Without Regretting It Later',
+    description: 'Relational, document, key-value, wide-column and graph databases compared on consistency, scaling and query patterns.',
+    category: 'Data & Databases', date: '2026-12-28', tags: ['SQL', 'NoSQL', 'Databases', 'ACID', 'System Design'],
+    readTime: 12, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/sql-vs-nosql-choosing-a-database.jpg', popular: 95,
+    tools: [
+      { name: 'CSV to Excel', url: 'https://meridianparagon.com/csv-to-excel', blurb: 'Turn exported CSV data into a spreadsheet.' },
+      { name: 'JSON to YAML', url: 'https://meridianparagon.com/json-to-yaml', blurb: 'Convert JSON documents into YAML.' },
+      { name: 'JSON to XML', url: 'https://meridianparagon.com/json-to-xml', blurb: 'Convert JSON data into XML form.' },
+      { name: 'XML Formatter', url: 'https://meridianparagon.com/xml-formatter', blurb: 'Format and inspect XML documents.' },
+      { name: 'JSON to Code', url: 'https://meridianparagon.com/json-to-code', blurb: 'Generate code models from example JSON.' },
+    ],
+  },
+  {
+    slug: 'how-caching-works-from-cpu-to-cdn', title: 'How Caching Works: From CPU Caches to CDNs and the Hard Problem of Staleness',
+    description: 'Cache hierarchy, eviction, HTTP headers, Redis and CDNs explained, with the invalidation trade-offs that make caching hard.',
+    category: 'Systems & Networks', date: '2026-12-28', tags: ['Caching', 'CDN', 'Performance', 'Redis', 'HTTP'],
+    readTime: 12, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/how-caching-works-from-cpu-to-cdn.jpg', popular: 93,
+    tools: [
+      { name: 'Website Status Checker', url: 'https://meridianparagon.com/website-status-checker', blurb: 'Check whether a website is up and responding.' },
+      { name: 'Speed Test', url: 'https://meridianparagon.com/speed-test', blurb: 'Measure your connection speed in the browser.' },
+      { name: 'Ping & Port Checker', url: 'https://meridianparagon.com/ping-port-checker', blurb: 'Test reachability and open ports on a host.' },
+      { name: 'Redirect & Header Checker', url: 'https://meridianparagon.com/redirect-header-checker', blurb: 'Inspect redirects and HTTP response headers.' },
+      { name: 'Broken Link Checker', url: 'https://meridianparagon.com/broken-link-checker', blurb: 'Find broken links before your visitors do.' },
+    ],
+  },
+  {
     slug: 'how-large-language-models-work', title: 'How Large Language Models Work: Tokens, Transformers and the Limits of Prediction',
     description: 'How tokens, embeddings, attention and training turn next-token prediction into fluent text — and why hallucination is built in.',
     category: 'Artificial Intelligence', date: '2026-12-27', tags: ['LLM', 'Transformers', 'Machine Learning', 'NLP', 'Deep Learning'],
