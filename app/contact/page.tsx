@@ -22,7 +22,7 @@ export default function Page() {
       <h2 className="article-h2">Report a correction</h2>
       <p>Spotted an error, an outdated claim or a misleading example? Tell us the article title and the passage in question. Verified corrections are applied to the article and its update date is revised.</p>
       <h2 className="article-h2">Tools</h2>
-      <p>Questions about the free tools linked at the end of our articles belong with <a className="article-link" href="https://meridianparagon.com" target="_blank" rel="noopener noreferrer">MeridianParagon</a>, where the tools themselves live.</p>
+      <p>Questions about the free tools linked at the end of our articles belong with <a className="article-link" href="https://meridianparagon.com" target="_blank" rel="noopener">MeridianParagon</a>, where the tools themselves live.</p>
       <p>Contact details are intentionally not published on this page. If you arrived here from a MeridianParagon tool or article, the channel you came from is the right way to reach us.</p>
     </div></div>
   </div></main>;
