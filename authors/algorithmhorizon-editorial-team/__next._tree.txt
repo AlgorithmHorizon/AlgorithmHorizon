@@ -3,4 +3,4 @@
 3:[["children",{"s":"__PAGE__","h":160}]]
 2:[["children",{"s":{"n":"slug","t":"d","k":"algorithmhorizon-editorial-team","s":[]},"h":131168,"c":"$Q3"}]]
 1:[["children",{"s":"authors","h":262240,"c":"$Q2"}]]
-0:{"b":"Hxl9F00vd6GQG2zqy3pNg","t":{"t":{"s":"","h":262224,"c":"$Q1"}}}
+0:{"b":"v8iqSWaCfmsZMG6MSIQ9C","t":{"t":{"s":"","h":262224,"c":"$Q1"}}}
