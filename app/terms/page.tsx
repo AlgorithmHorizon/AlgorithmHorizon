@@ -24,7 +24,7 @@ export default function Page() {
       <h2 className="article-h2">Accuracy</h2>
       <p>We work hard to be accurate and we correct verified errors, but technology changes and no publication is infallible. Articles are educational information, not professional advice for your specific situation.</p>
       <h2 className="article-h2">External tools and links</h2>
-      <p>Tools linked from articles, including those at <a className="article-link" href="https://meridianparagon.com" target="_blank" rel="noopener noreferrer">MeridianParagon</a>, are provided under their own terms. We are not responsible for external sites we do not operate.</p>
+      <p>Tools linked from articles, including those at <a className="article-link" href="https://meridianparagon.com" target="_blank" rel="noopener">MeridianParagon</a>, are provided under their own terms. We are not responsible for external sites we do not operate.</p>
       <h2 className="article-h2">Acceptable use</h2>
       <p>Do not attempt to disrupt the site, scrape it in a way that degrades service for others, or misuse it unlawfully. We may update these terms; continued use after an update means you accept the revised terms.</p>
     </div></div>
