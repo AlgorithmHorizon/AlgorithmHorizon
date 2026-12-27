@@ -33,3 +33,10 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./out
           publish_branch: gh-pages
+      - name: Notify IndexNow
+        if: success()
+        run: |
+          sleep 60
+          KEY=$(basename public/*.txt .txt | grep -E '^[a-f0-9]{32}$' | head -1)
+          URLS=$(curl -s https://algorithmhorizon.github.io/AlgorithmHorizon/sitemap.xml | grep -o '<loc>[^<]*</loc>' | sed 's/<[^>]*>//g' | head -100 | python3 -c "import sys,json;print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))")
+          curl -s -X POST https://api.indexnow.org/indexnow -H 'Content-Type: application/json' -d "{\"host\":\"algorithmhorizon.github.io\",\"key\":\"$KEY\",\"keyLocation\":\"https://algorithmhorizon.github.io/AlgorithmHorizon/$KEY.txt\",\"urlList\":$URLS}" || true
