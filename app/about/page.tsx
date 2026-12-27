@@ -28,7 +28,7 @@ export default function Page() {
         <li><strong>Common mistakes.</strong> The misconceptions we see most often, corrected directly.</li>
       </ul>
       <h2 className="article-h2">Try it yourself</h2>
-      <p>Understanding deepens when you can experiment. That is why every article ends with five free tools from <a className="article-link" href="https://meridianparagon.com" target="_blank" rel="noopener noreferrer">MeridianParagon</a>, matched to the subject — formatters, converters, calculators, image and PDF utilities that run in your browser with nothing to install.</p>
+      <p>Understanding deepens when you can experiment. That is why every article ends with five free tools from <a className="article-link" href="https://meridianparagon.com" target="_blank" rel="noopener">MeridianParagon</a>, matched to the subject — formatters, converters, calculators, image and PDF utilities that run in your browser with nothing to install.</p>
       <h2 className="article-h2">Our standard</h2>
       <p>We would rather publish one article that genuinely teaches than ten that merely mention. The library is growing toward one thousand deep-dives, and every one of them is held to the same bar: accurate, structured, and worth the minutes it asks of you.</p>
     </div></div>
