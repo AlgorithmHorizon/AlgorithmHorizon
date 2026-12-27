@@ -10,6 +10,8 @@ import { absoluteUrl, imageUrl, photo, SITE_NAME } from '@/content/site';
 import { breadcrumbs, pageMetadata } from '@/content/seo';
 import { authorPath, authors, topicPath } from '@/content/taxonomy';
 import { ToolBox } from '@/components/ToolBox';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 export const dynamicParams = false;
 export function generateStaticParams() {
@@ -36,9 +38,18 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
   const author = authors.find((entry) => entry.name === post.author);
   const related = getRelatedPosts(post);
   const url = absoluteUrl(`/posts/${post.slug}/`);
+  let faq: { '@type': string; name: string; acceptedAnswer: { '@type': string; text: string } }[] = [];
+  try {
+    const mdx = readFileSync(join(process.cwd(), 'content/posts', `${post.slug}.mdx`), 'utf8');
+    const faqSection = mdx.split(/## Frequently asked questions/i)[1] ?? '';
+    faq = [...faqSection.matchAll(/\*\*(.+?)\*\*\s+([\s\S]+?)(?=\n\*\*|\n## |\n<KeyPoints|$)/g)]
+      .map((m) => ({ '@type': 'Question', name: m[1].trim(), acceptedAnswer: { '@type': 'Answer', text: m[2].replace(/\s+/g, ' ').trim() } }))
+      .filter((q) => q.name && q.acceptedAnswer.text);
+  } catch { faq = []; }
   const schema = { '@context': 'https://schema.org', '@graph': [
-    { '@type': 'BlogPosting', headline: post.title, description: post.description, image: [imageUrl(post.image)], datePublished: post.date, dateModified: post.updated ?? post.date, author: { '@type': 'Person', name: post.author, url: absoluteUrl(authorPath(post.author)) }, publisher: { '@type': 'Organization', name: SITE_NAME, url: absoluteUrl('/'), logo: { '@type': 'ImageObject', url: absoluteUrl('/icons/icon-512.png') } }, mainEntityOfPage: url, url, articleSection: post.category, keywords: post.tags.join(', '), timeRequired: `PT${post.readTime}M`, inLanguage: 'en' },
+    { '@type': 'BlogPosting', headline: post.title, description: post.description, image: [imageUrl(post.image)], datePublished: post.date, dateModified: post.updated ?? post.date, author: { '@type': 'Person', name: post.author, url: absoluteUrl(authorPath(post.author)) }, publisher: { '@type': 'Organization', name: SITE_NAME, url: absoluteUrl('/'), logo: { '@type': 'ImageObject', url: absoluteUrl('/icons/icon-512.png') } }, mainEntityOfPage: url, url, articleSection: post.category, keywords: post.tags.join(', '), timeRequired: `PT${post.readTime}M`, inLanguage: 'en-US', isAccessibleForFree: true, wordCount: post.readTime * 200, speakable: { '@type': 'SpeakableSpecification', cssSelector: ['.article-header h1', '.article-content'] } },
     breadcrumbs([['Home', '/'], [post.category, topicPath(post.category)], [post.title, `/posts/${post.slug}/`]]),
+    ...(faq.length ? [{ '@type': 'FAQPage', mainEntity: faq }] : []),
   ] };
   return <main className="article-page"><JsonLd data={schema}/><ReadingProgress/><div className="wrap article-wrap">
     <div className="article-breadcrumb"><Link href="/">Home</Link><span>/</span><Link href="/#stories">Articles</Link><span>/</span><Link href={topicPath(post.category)}>{post.category}</Link></div>
