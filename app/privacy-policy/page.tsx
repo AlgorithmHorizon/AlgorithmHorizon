@@ -24,7 +24,7 @@ export default function Page() {
       <h2 className="article-h2">Cookies and advertising</h2>
       <p>If advertising or analytics services are added in the future, they may use cookies to measure traffic or show relevant ads, and this policy will be updated to describe them before they are used. You can control cookies at any time in your browser settings.</p>
       <h2 className="article-h2">External links</h2>
-      <p>Articles link to external sites, including the free tools at <a className="article-link" href="https://meridianparagon.com" target="_blank" rel="noopener noreferrer">MeridianParagon</a>. Those sites have their own privacy policies, which govern your use of them.</p>
+      <p>Articles link to external sites, including the free tools at <a className="article-link" href="https://meridianparagon.com" target="_blank" rel="noopener">MeridianParagon</a>. Those sites have their own privacy policies, which govern your use of them.</p>
       <h2 className="article-h2">Your choices</h2>
       <p>You may clear local storage and cookies in your browser at any time, use private browsing, or block scripts; the articles remain readable. We do not sell personal information.</p>
     </div></div>
