@@ -14,14 +14,14 @@ export function ToolBox({ tools }: { tools: ToolLink[] }) {
         <h2>Five free tools for this topic</h2>
         <p>
           Reading is only half of it. These free tools on{' '}
-          <a href={TOOLS_URL} target="_blank" rel="noopener noreferrer">{TOOLS_NAME}</a>{' '}
+          <a href={TOOLS_URL} target="_blank" rel="noopener">{TOOLS_NAME}</a>{' '}
           run in your browser — open one and experiment with what you just read.
         </p>
       </div>
       <ul className="tool-grid">
         {tools.map((tool) => (
           <li key={tool.url}>
-            <a href={tool.url} target="_blank" rel="noopener noreferrer">
+            <a href={tool.url} target="_blank" rel="noopener">
               <strong>{tool.name}</strong>
               <span>{tool.blurb}</span>
               <em>Open tool ↗</em>

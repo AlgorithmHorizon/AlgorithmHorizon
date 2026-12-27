@@ -19,16 +19,16 @@ export function Header() {
   }
 
   return <>
-    <div className="announcement">Deep computer science, explained properly. <a href={TOOLS_URL} target="_blank" rel="noopener noreferrer"><b>Free tools at {TOOLS_NAME} →</b></a></div>
+    <div className="announcement">Deep computer science, explained properly. <a href={TOOLS_URL} target="_blank" rel="noopener"><b>Free tools at {TOOLS_NAME} →</b></a></div>
     <header className="topbar"><div className="wrap nav">
       <Link className="brand" href="/"><span className="brand-mark">A</span> {SITE_NAME}<span className="brand-dot">.</span></Link>
       <nav className={`navlinks ${menuOpen ? 'open' : ''}`}>
-        <Link className="active" href="/">Home</Link><Link href="/#stories">Articles</Link><Link href="/topics/">Topics</Link><Link href="/about/">About</Link><a href={TOOLS_URL} target="_blank" rel="noopener noreferrer">Free Tools ↗</a>
+        <Link className="active" href="/">Home</Link><Link href="/#stories">Articles</Link><Link href="/topics/">Topics</Link><Link href="/about/">About</Link><a href={TOOLS_URL} target="_blank" rel="noopener">Free Tools ↗</a>
       </nav>
       <div className="nav-actions">
         <button className="icon-btn" aria-label="Search" onClick={() => setSearchOpen(true)}>⌕</button>
         <button className="icon-btn" aria-label="Toggle theme" onClick={toggleTheme}>{dark ? '☀' : '☾'}</button>
-        <a className="subscribe-btn" href={TOOLS_URL} target="_blank" rel="noopener noreferrer">{TOOLS_NAME} ↗</a>
+        <a className="subscribe-btn" href={TOOLS_URL} target="_blank" rel="noopener">{TOOLS_NAME} ↗</a>
         <button className="icon-btn menu-btn" aria-label="Open menu" onClick={() => setMenuOpen(!menuOpen)}>☰</button>
       </div>
     </div></header>
