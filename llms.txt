@@ -4,6 +4,10 @@
 
 ## Stories
 
+- [Retrieval-Augmented Generation Explained: Grounding AI Answers in Real Documents](https://AlgorithmHorizon.github.io/AlgorithmHorizon/posts/retrieval-augmented-generation-explained/): How chunking, embeddings, hybrid search and reranking ground AI answers in real documents — and where RAG still fails.
+- [How Search Engines Index the Web: Crawling, Inverted Indexes and Ranking](https://AlgorithmHorizon.github.io/AlgorithmHorizon/posts/how-search-engines-index-the-web/): Crawling, rendering, inverted indexes and ranking signals explained: how search engines turn the web into instant answers.
+- [SQL vs NoSQL: How to Choose a Database Without Regretting It Later](https://AlgorithmHorizon.github.io/AlgorithmHorizon/posts/sql-vs-nosql-choosing-a-database/): Relational, document, key-value, wide-column and graph databases compared on consistency, scaling and query patterns.
+- [How Caching Works: From CPU Caches to CDNs and the Hard Problem of Staleness](https://AlgorithmHorizon.github.io/AlgorithmHorizon/posts/how-caching-works-from-cpu-to-cdn/): Cache hierarchy, eviction, HTTP headers, Redis and CDNs explained, with the invalidation trade-offs that make caching hard.
 - [How Large Language Models Work: Tokens, Transformers and the Limits of Prediction](https://AlgorithmHorizon.github.io/AlgorithmHorizon/posts/how-large-language-models-work/): How tokens, embeddings, attention and training turn next-token prediction into fluent text — and why hallucination is built in.
 - [How the Internet Actually Works: From Your Click to a Server Across the Ocean](https://AlgorithmHorizon.github.io/AlgorithmHorizon/posts/how-the-internet-actually-works/): Follow one click across DNS, TCP/IP, routing, TLS, HTTP and CDNs to see how the internet really moves your data.
 - [Passwords, Hashing and Authentication: How Systems Verify You Without Knowing Your Secret](https://AlgorithmHorizon.github.io/AlgorithmHorizon/posts/passwords-hashing-and-authentication/): How salted, deliberately slow hashing, MFA and passkeys let systems verify your password without ever storing it.
