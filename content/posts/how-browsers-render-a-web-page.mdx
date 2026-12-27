@@ -1,0 +1,108 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+A web page looks like a document, but to a browser it is a program that must be assembled under time pressure. HTML arrives as a stream of text, stylesheets describe rules that can match any element, scripts can rewrite everything at any moment, and the user expects pixels within a fraction of a second — then expects those pixels to update sixty times per second while scrolling. The rendering pipeline is the machinery that reconciles these demands, and understanding it is the difference between guessing at performance problems and diagnosing them.
+
+This article walks the pipeline stage by stage: parsing HTML into the DOM, parsing CSS into the CSSOM, combining them into a render tree, computing geometry in layout, drawing in paint, and assembling layers in compositing. Then we look at where the time actually goes — forced synchronous layout, expensive properties, long tasks — and the practical rules that keep pages fast.
+
+![A browser window being assembled from translucent layers, from wireframe blocks to a finished webpage](/images/how-browsers-render-a-web-page.jpg)
+
+## Parsing: from text to the DOM
+
+The browser does not wait for the full HTML file. As bytes stream in, the parser tokenizes them and builds the Document Object Model, a tree of nodes mirroring the document's structure. Parsing is incremental and forgiving: browsers recover from malformed markup with precisely specified error handling, which is why a page with unclosed tags still renders — and renders the same way in every browser, because the recovery rules are part of the HTML standard.
+
+Two things can stall this process. A classic `<script>` tag without `async` or `defer` blocks parsing entirely, because the script might call `document.write` or inspect the partially built tree; the parser must stop, fetch and execute it before continuing. Stylesheets block *rendering* (though not parsing), because painting unstyled content and then restyling it would cause a flash of wrong appearance. These two blocking behaviors explain the classic advice: put CSS early, defer scripts, and inline the small amount of CSS needed for the first screen.
+
+While parsing, the browser also runs a *preload scanner* that looks ahead in the markup for resources — images, scripts, fonts — and starts fetching them in parallel. It is a speculative optimization that quietly saves hundreds of milliseconds on real pages, and it only works when resources are discoverable in the HTML rather than injected later by JavaScript.
+
+## The CSSOM and the render tree
+
+CSS is parsed into the CSS Object Model, another tree structure holding every rule. Then the browser performs *style calculation*: for each DOM node, it finds matching selectors, resolves the cascade (specificity, order, inheritance) and computes final values for hundreds of properties. Selector matching is optimized with indexing tricks, but deeply nested descendant selectors and huge stylesheets still cost real time, especially on low-end phones.
+
+DOM plus computed styles produce the *render tree* (in modern engines, a layout tree), containing only what will actually be drawn. Elements with `display: none` are excluded entirely, along with their children; `<head>` and script elements never appear. Pseudo-elements such as `::before` do appear, even though they exist in no DOM. This distinction matters for performance: hiding with `display: none` removes layout work, while `visibility: hidden` keeps the box and its geometry.
+
+## Layout: computing geometry
+
+Layout (also called reflow) computes the exact size and position of every box: widths, heights, line breaks, flex and grid tracks, table columns. It is fundamentally a constraint-solving pass over the tree, and it is the stage most sensitive to document size and complexity. Text layout alone — shaping, line breaking, justification across scripts — is a substantial subsystem.
+
+Layout is also where the web's original document model shows its seams. Because content flows, changing one element's width can move everything after it. The browser therefore tracks which parts of the tree are *dirty* and tries to re-layout only those, but some changes, like resizing the window or changing a font, invalidate nearly everything.
+
+## Paint and compositing: from boxes to pixels
+
+Paint turns the layout tree into drawing commands: backgrounds, borders, text, shadows, images, in the correct stacking order. Modern browsers record these as display lists rather than rasterizing immediately, then *rasterize* — actually fill pixels — often on the GPU and often in tiles, so that scrolling can reuse already-rasterized regions.
+
+Finally, *compositing* assembles independently rasterized layers into the final frame. Elements with transforms, opacity animations, or explicit hints such as `will-change` may get their own composited layer. This is the key to smooth animation: moving a layer with a transform, or fading it with opacity, requires no layout and no repaint — the compositor just repositions a texture it already has, which it can do on the GPU at sixty frames per second even while the main thread is busy.
+
+The pipeline, and what each kind of change costs, can be summarized like this:
+
+| Change | Stages that re-run | Relative cost |
+|---|---|---|
+| Width, height, font-size, adding DOM nodes | Style, layout, paint, composite | Highest |
+| Color, background, box-shadow | Style, paint, composite | Medium |
+| Transform, opacity (on a composited layer) | Composite only | Lowest |
+
+<Callout title="The one rule that explains most jank">
+Animate `transform` and `opacity`, not `width`, `height`, `top` or `margin`. The first pair can be handled by the compositor alone; the second forces layout and paint on every frame, on the main thread, competing with your JavaScript. Most "CSS animations are slow" stories are really this rule being broken.
+</Callout>
+
+## The critical rendering path
+
+The sequence from first byte to first pixel — HTML, blocking CSS, blocking scripts, style, layout, paint — is the critical rendering path, and optimizing first load means shortening it. In practice that means: reduce and compress critical resources, inline critical CSS so the first paint does not wait for a stylesheet download, defer non-essential JavaScript, preload key fonts and hero images, and avoid chaining dependencies where one resource is discovered only after another loads.
+
+It also means respecting the frame budget after load. At sixty frames per second, each frame gets about 16.7 milliseconds, of which JavaScript, style, layout and paint must fit in roughly ten. A single long task — a 200-millisecond script — blocks input and animation for its entire duration, because the main thread does everything: running your code, responding to clicks, and producing frames. This is why interaction responsiveness metrics exist, and why breaking work into small chunks, or moving it to a Web Worker, helps more than micro-optimizing individual functions.
+
+## Forced synchronous layout: the classic trap
+
+Browsers batch style and layout work lazily, computing it once per frame. But if JavaScript reads a layout-dependent property — `offsetHeight`, `getBoundingClientRect`, `scrollTop` — after changing the DOM, the browser must flush pending style and layout *immediately* to give a correct answer. Do that in a loop and you get layout thrashing:
+
+```js
+// Slow: read-write-read-write forces layout on every iteration
+for (const el of items) {
+  el.style.width = el.offsetWidth + 10 + 'px';
+}
+
+// Fast: batch all reads, then all writes
+const widths = items.map(el => el.offsetWidth);
+items.forEach((el, i) => { el.style.width = widths[i] + 10 + 'px'; });
+```
+
+The second version triggers at most one layout. The pattern generalizes: separate measurement from mutation, cache measurements, and use `requestAnimationFrame` to align visual updates with the browser's frame cycle rather than fighting it.
+
+## Images, fonts and layout shift
+
+Two resource types deserve special mention because they cause visible instability. Images without dimensions reserve no space, so text jumps when they load — measured as Cumulative Layout Shift and universally hated. Declaring `width` and `height` (or an aspect ratio in CSS) lets the browser reserve the box before the image arrives. Web fonts cause a similar swap: text first renders in a fallback font, then reflows when the real font loads. Font-display strategies, preloading, and matching fallback metrics to the real font all reduce the shift. None of this makes the page load faster in bytes; it makes it *feel* finished sooner and stop moving under the reader's eyes.
+
+<Callout title="Measure before you optimize" tone="orange">
+Browser developer tools include a performance panel that records exactly which stage consumed each frame, plus layout-shift and long-task markers. Record a trace on a throttled CPU profile that resembles a mid-range phone, not your development machine. Most real-world slowness is invisible on fast hardware and obvious in a trace.
+</Callout>
+
+## Putting it together: one frame, end to end
+
+Consider a single interaction: you tap a button that expands a panel. The browser dispatches the click to your handler, which changes a class. That invalidates styles for the panel and its descendants, so style calculation re-runs for the affected subtree. Because the panel's height changes, layout recomputes its box and pushes the content below it down. Paint records new drawing commands for the moved regions, rasterization fills the changed tiles, and the compositor assembles the frame and presents it at the next display refresh. If all of that fits inside the frame budget, the expansion feels instant; if the handler also does heavy computation, or the layout touches thousands of nodes, frames drop and the motion stutters. Every performance investigation is really a search for which of these stages overflowed, and the fix is almost always to do less work in that stage: fewer nodes, cheaper properties, smaller invalidation scope, or moving the animation onto the compositor where the main thread cannot delay it.
+
+## Common misconceptions
+
+**"The browser renders the page once."** Rendering is continuous. Scrolling, animation, timers, network arrivals and user input all trigger new frames; the pipeline is a loop, not an event.
+
+**"JavaScript is the only performance problem."** Large DOMs, expensive selectors, huge images and layout-heavy CSS can dominate. A page with ten thousand nodes pays style and layout costs on every change, whatever the scripts do.
+
+**"GPU acceleration fixes everything."** Compositing helps transform and opacity animation, but promoting too many layers costs memory and raster time. `will-change` sprinkled everywhere makes things worse, not better.
+
+**"Virtual DOM frameworks make rendering free."** They reduce unnecessary DOM writes, which helps, but the browser still runs style, layout and paint for whatever actually changes. The pipeline cost is paid by someone, always.
+
+## Frequently asked questions
+
+**What is the difference between reflow and repaint?** Reflow is layout: recomputing geometry. Repaint is redrawing pixels without geometry changes. Reflow almost always triggers repaint; repaint does not trigger reflow. The expensive one is reflow, especially when forced synchronously in a loop.
+
+**Why does my animation stutter only sometimes?** Because frames compete with everything else on the main thread: garbage collection, other scripts, image decoding. Compositor-driven transform animations are insulated from most of this, which is why they stay smooth under load.
+
+**Does server-side rendering change the pipeline?** It changes where HTML is produced, not how the browser renders it. The browser still parses, styles, lays out and paints; the win is earlier first paint and content visible before JavaScript runs, at the cost of hydration work afterward.
+
+<KeyPoints>
+- Parsing builds the DOM incrementally; blocking scripts stall the parser and stylesheets block first paint, while the preload scanner fetches ahead.
+- Style calculation merges the DOM and CSSOM into a render tree containing only what will be drawn.
+- Layout computes geometry and is the most expensive stage to redo; paint records drawing commands; compositing assembles layers on the GPU.
+- Transform and opacity animations can skip layout and paint entirely; animating geometry properties cannot.
+- Reading layout properties after DOM writes forces synchronous layout — batch reads before writes to avoid thrashing.
+- The frame budget is about 16.7 ms; long JavaScript tasks block input and animation alike, so chunk work or move it to a worker.
+</KeyPoints>

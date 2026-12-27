@@ -1,0 +1,124 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+Most programmers use Git every day, and most have, at some point, stared at its output wondering what on earth it just did. Branches appear and vanish, commits get "lost", merges produce conflicts in files nobody remembers touching. The confusion usually comes from learning Git as a pile of commands. Underneath, though, Git is a remarkably small and elegant data structure: a content-addressed store of immutable objects, plus a handful of movable pointers. Once you see that model, the commands stop being spells and start being obvious operations on a graph.
+
+This article builds that model from first principles. We will look at blobs, trees, and commits, see how hashing ties them together, understand branches as pointers into a directed acyclic graph, compare merging and rebasing as graph surgery, and finish with the reflog, the safety net that makes almost every Git mistake recoverable.
+
+![Glowing cubes connected by branching and merging lines, representing Git commits, branches and merges](/images/git-internals-how-version-control-works.jpg)
+
+## The one idea: content-addressed storage
+
+Git's core is a key-value store where the key is computed from the value. When Git stores an object, it hashes the object's content, historically with SHA-1 and increasingly with SHA-256 in newer repositories, and uses that hash as the object's name. Identical content always produces the identical name, and any change produces a completely different name.
+
+This single decision explains a surprising amount of Git's behavior. Deduplication is automatic: if the same file content appears in a hundred commits, it is stored once, because it hashes to the same object. Integrity is automatic: if data is corrupted or tampered with, its hash will not match its name, and Git will notice. And immutability is automatic: you cannot modify an object in place, because modified content is, by definition, a different object with a different name. History in Git is not a mutable timeline; it is a growing collection of frozen snapshots that reference each other.
+
+Objects live in the `.git/objects` directory, first as individual compressed files and later packed together for efficiency, but the logical model never changes: a name derived from content, pointing at immutable data.
+
+## The four object types
+
+Git has only four kinds of objects, and three of them do almost all the work.
+
+A **blob** stores the content of a single file. Notice what a blob does not store: no filename, no permissions, no timestamp. It is pure content. The same text in two different files, or in the same file across two versions, is the same blob.
+
+A **tree** represents a directory. It is a list of entries, each giving a name, a mode, and the hash of either a blob, for a file, or another tree, for a subdirectory. A tree is therefore a complete snapshot of a folder structure, built recursively out of references to other objects.
+
+A **commit** ties a snapshot to history. It points to one tree, the state of the whole project at that moment, and to zero or more parent commits, plus author and committer information and a message. A commit does not store a diff. The familiar diff view is computed on demand by comparing the trees of two commits.
+
+The fourth type, an **annotated tag**, is an object that points at another object, usually a commit, with its own message, used for marking releases.
+
+Here is a simplified view of what a commit object contains:
+
+```text
+tree    9f2c1a...        <- snapshot of the entire project
+parent  41bd07...        <- previous commit (merge commits have two)
+author  Ada Lovelace 1735689600 +0000
+committer Ada Lovelace 1735689600 +0000
+
+Fix the off-by-one error in the scheduler
+```
+
+Because the commit's hash covers its tree, its parents, and its message, changing anything, even the commit message, creates a new commit object. This is why amending a commit does not edit it; it manufactures a replacement and moves a pointer.
+
+<Callout title="Snapshots, not diffs">
+Older version control systems stored a base version plus a chain of changes. Git stores snapshots and derives changes when asked. Snapshots sound wasteful, but content addressing means unchanged files are shared between snapshots for free, so the model is both simpler and efficient.
+</Callout>
+
+## History is a directed acyclic graph
+
+Follow the parent pointers and history becomes a graph. Each commit points backwards to its parent or parents. Most commits have one parent. The first commit has none. A merge commit has two or more. Because parents are always older, the graph can never contain a cycle, which makes it a directed acyclic graph, or DAG.
+
+This graph view dissolves many mysteries. "Where is my commit?" means "is it reachable by following parent pointers from some reference?" A commit that exists in the object store but is not reachable from any branch or tag is effectively invisible in normal views, even though the data is still on disk. Conversely, questions like "what changed between these two points?" or "where did these branches diverge?" are graph questions, answered by walking ancestors until paths meet.
+
+The merge base, the best common ancestor of two commits, is the pivotal concept in merging. Git compares three snapshots: the merge base, your version, and their version. Changes made on only one side since the base are combined automatically. Changes made to the same lines on both sides become conflicts, because Git cannot know which intention should win. Conflicts are not Git being difficult; they are Git honestly reporting that two lines of development disagree about the same text.
+
+## Branches are pointers, and HEAD is a pointer to a pointer
+
+A branch in Git is almost disappointingly simple: a file containing the hash of a commit. Creating a branch copies nothing and costs almost nothing, which is why Git encourages branching constantly, unlike older systems where branches were expensive copies of the whole project.
+
+When you commit, Git creates the new commit object with the current commit as its parent, then moves the current branch pointer forward to the new commit. That is all. The branch is just a sticky note that slides along as you work.
+
+HEAD is a special reference that usually points at the current branch, which points at a commit. When you check out a branch, you are telling Git to move HEAD to that branch and update your working files to match its snapshot. A "detached HEAD" simply means HEAD points directly at a commit instead of at a branch, so new commits you make are not anchored by any branch name and can become unreachable once you move away, unless you create a branch to hold them.
+
+Tags are pointers that are not expected to move, marking a specific commit as, for example, version 1.0. Remote-tracking branches, like `origin/main`, are pointers recording where the remote's branch was the last time you fetched. Fetching updates those pointers and downloads new objects; it does not touch your working files. Pulling is fetch plus merge, or fetch plus rebase, depending on configuration.
+
+| Concept | What it really is | What moves it |
+| --- | --- | --- |
+| Blob | File content, no name | Never; content creates new blobs |
+| Tree | Directory snapshot referencing blobs and trees | Never; new snapshots are new trees |
+| Commit | Tree + parents + message | Never; amending creates a new commit |
+| Branch | A movable pointer to a commit | Committing, resetting, merging |
+| HEAD | Pointer to current branch or commit | Checkout / switch |
+| Tag | A fixed pointer, usually to a commit | Deliberate re-tagging only |
+
+## The three areas: working tree, index, repository
+
+Day-to-day Git confusion often involves the three places your files can be. The working tree is the actual files you edit. The index, also called the staging area, is a prepared snapshot: the exact tree that will become your next commit. The repository is the object store of committed history.
+
+`git add` copies file content into the object store as blobs and records them in the index. `git commit` turns the index into tree objects and creates a commit pointing at them. This staging step is what lets you craft commits that contain only some of your changes, splitting a messy working session into logical units. It also explains a classic surprise: editing a file after adding it means the index holds the older version, so the commit contains what you staged, not what is currently on disk.
+
+Reset commands are best understood as moving pointers and optionally syncing the other areas. A soft reset moves the branch pointer and leaves index and working tree alone. A mixed reset also resets the index. A hard reset resets everything, discarding uncommitted work, which is why it deserves respect: it is one of the few operations that can destroy changes that were never committed, and uncommitted changes have no reflog safety net.
+
+## Merge versus rebase: two ways to combine histories
+
+Suppose your feature branch diverged from main, and main has moved on. You need to integrate the new work. Git offers two philosophies.
+
+Merging creates a new merge commit with two parents, joining the histories exactly as they happened. The graph preserves the true shape of development: this branch existed, these commits were made in parallel, and they were combined here. Merging never rewrites existing commits, so it is safe for shared branches.
+
+Rebasing replays your commits one by one onto the new tip of main, creating brand-new commit objects with new hashes, because their parent has changed. The result is a linear history that reads as if you had started your work from the latest main all along. The price is that the original commits are abandoned, and anyone who based work on them now has a diverged copy. Hence the golden rule: never rebase commits that others have already pulled.
+
+Neither is morally superior. Teams often rebase private feature branches to keep them tidy, then merge into main to record the integration point. What matters is understanding that merge preserves history while rebase rewrites it, and choosing based on who else depends on those commits.
+
+<Callout title="Why rebased commits get new hashes" tone="orange">
+A commit's hash covers its parent. Move a commit to a new parent and its content has changed, so its name must change too, and every descendant must be recreated as well. That cascade is exactly what rebase does, and why it must not be applied to shared history.
+</Callout>
+
+## The reflog: Git's undo history
+
+Because objects are immutable and pointers move, "deleting" history usually just means moving a pointer away from commits that still exist in the object store. The reflog records every movement of HEAD and branch pointers in your local repository, with timestamps. It is, in effect, a journal of everywhere you have been.
+
+This makes recovery routine. Accidentally reset too far? The reflog shows the commit you were on before, and you can reset back to it or create a branch there. Deleted a branch? Its last commit is in the reflog. Amended a commit and want the original? It is there too. Reflog entries expire after a period, by default around 90 days for reachable commits, and unreachable objects are eventually pruned by garbage collection, so recovery is generous but not eternal. The practical lesson is to act promptly and, when in doubt, create a branch at a suspicious commit to anchor it before experimenting.
+
+The reflog is local only; it is not pushed to remotes. It protects you from your own mistakes on your machine, which, statistically, is where most Git emergencies come from.
+
+## Distributed by design
+
+Every clone contains the full object store and history, not just the latest snapshot. That is why committing, branching, viewing history, and even recovering lost work all function offline, and why there is no single point of failure: any clone can serve as a backup of the project. Pushing and fetching are negotiations between object stores, transferring only the objects the other side lacks and updating pointers. A push is rejected when it would not be a fast-forward, meaning your branch does not contain the remote's current tip as an ancestor, because accepting it would silently orphan the remote's commits. Force-pushing overrides that protection, which is sometimes necessary after a rebase of your own branch, and dangerous on shared branches for exactly the reasons the graph model makes clear. The safer variant, force-with-lease, refuses if the remote moved since you last looked.
+
+## Common mistakes, explained by the model
+
+**Committing secrets, then deleting them in the next commit.** The secret remains in the earlier commit's tree, reachable in history forever. Removing it requires rewriting history everywhere it was shared, and rotating the secret regardless, because it must be assumed exposed.
+
+**Giant binary files bloating the repository.** Every version is a blob in every clone. Large assets belong in dedicated storage or Git LFS, which stores pointers in the repository and the heavy content elsewhere.
+
+**Treating the index as a formality.** Staging everything blindly produces commits that mix unrelated changes, making review, bisection, and reverting painful. Small, logical commits are a gift to your future self, and `git bisect`, which binary-searches history for the commit that introduced a bug, only works well when each commit is coherent.
+
+**Fearing experimentation.** Once you know that commits are immutable, branches are cheap pointers, and the reflog remembers where you were, trying something on a scratch branch becomes nearly risk-free. The model turns Git from a minefield into a laboratory.
+
+<KeyPoints>
+- Git is a content-addressed store of immutable objects: blobs for file content, trees for directory snapshots, commits linking snapshots to parents.
+- History is a directed acyclic graph; reachability from references decides what is visible, and the merge base decides how merges combine.
+- Branches and tags are just pointers, HEAD points at the current branch, and committing simply creates objects and slides a pointer forward.
+- Merge preserves the true shape of history; rebase rewrites commits onto a new base for linearity and must never touch shared commits.
+- The reflog records pointer movements locally, making almost every mistake recoverable if you act before objects are pruned.
+</KeyPoints>

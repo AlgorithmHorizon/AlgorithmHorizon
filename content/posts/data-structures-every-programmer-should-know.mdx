@@ -1,0 +1,123 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+There is a saying among experienced programmers: show me your data structures and I will tell you what your program does. It sounds like a joke, but it is close to literally true. Algorithms get the glory, yet most real programs are, at heart, a set of containers plus the operations performed on them. Choose the containers well and the code becomes simple and fast almost by accident. Choose poorly and no amount of clever code downstream will save you.
+
+The good news is that the essential catalogue is short. Seven structures cover the overwhelming majority of everyday work: arrays, linked lists, hash tables, trees, heaps, graphs, and tries. This article explains what each one is, why it behaves the way it does, and — most importantly — how to choose between them when a real problem is in front of you.
+
+![An organised shelf of glowing structures: stacked boxes, linked spheres, a branching tree, a pyramid and a network graph](/images/data-structures-every-programmer-should-know.jpg)
+
+## First principles: what a data structure really is
+
+A data structure is an agreement about how values are laid out in memory and which operations that layout makes cheap or expensive. That is the whole subject. Every structure is a bargain: it makes some operations fast by making others slow, or by spending extra memory. There is no universally best structure, only structures whose bargains match your workload.
+
+Two facts about hardware explain most of the bargains. First, memory is addressed: given an index, the machine can compute where an element lives and fetch it directly, in constant time. Second, memory is fetched in blocks called cache lines, so reading neighbouring elements is nearly free once the first is fetched, while jumping to a random address is comparatively expensive. Structures that keep related data adjacent — arrays above all — exploit both facts. Structures that scatter nodes across memory pay for their flexibility in cache misses.
+
+Keep those two facts in mind and the table at the end of this article will read less like a list to memorise and more like a set of consequences.
+
+## Arrays and dynamic arrays: the default
+
+An array is a contiguous block of memory holding elements of the same size, addressed by index. Because element i lives at base address plus i times element size, access by index is O(1) arithmetic. Scanning is fast in practice, not just in theory, because the cache prefetches ahead. For these reasons the array — usually in its dynamic form, the list or vector that grows by doubling — is the right default container. When in doubt, start here.
+
+The weaknesses are insertion and deletion in the middle. Removing the third element of a million means shifting the other 999,997 down by one: O(n). Appending at the end is amortised O(1) thanks to geometric growth, but inserting at the front is O(n) every time. Searching an unsorted array is O(n); sorting it enables binary search at O(log n), at the price of making insertions expensive again. That tension — sorted arrays search beautifully and update painfully — is exactly the gap trees were invented to fill.
+
+## Linked lists: flexibility nobody can afford
+
+A linked list stores each element in a node that also holds a pointer to the next node. Insertion and deletion, once you are standing at the right node, are O(1): reroute a pointer or two. No shifting, no copying, no wasted capacity.
+
+So why do experienced programmers reach for linked lists so rarely? Because "once you are standing at the right node" does all the work in that sentence. Getting to the node is O(n), and worse, each step jumps to an unpredictable memory address, defeating the cache. A linear scan of a linked list can be an order of magnitude slower than the same scan over an array, despite identical Big O. Each node also carries pointer overhead — often as large as the data itself.
+
+Linked lists still earn their place in specific niches: when you already hold references to nodes and need O(1) splicing, as in an LRU cache's recency list; in lock-free concurrent structures; and inside other structures, such as the buckets of a hash table or the adjacency lists of a graph. The lesson is not that linked lists are bad, but that their textbook advantage survives contact with hardware only in narrow conditions.
+
+<Callout title="The cache is part of the data structure">
+Big O counts operations; hardware charges for memory access. Two structures with identical complexity can differ tenfold in speed because one walks contiguous memory and the other chases pointers. When performance matters, locality is a feature, not an implementation detail.
+</Callout>
+
+## Hash tables: the workhorse
+
+A hash table answers one question supremely well: given a key, find its value, fast. It runs the key through a hash function to get a number, reduces that number to a bucket index, and stores the entry there. Lookup repeats the computation and goes straight to the bucket. With a good hash function and a sensible load factor — the ratio of entries to buckets — operations are O(1) on average, independent of how many millions of entries the table holds.
+
+This is the structure behind dictionaries, maps, sets, caches, database indexes of the hash variety, symbol tables in compilers, and deduplication everywhere. The duplicate-check that takes O(n²) with nested loops takes O(n) with a set, purely because membership became O(1). If you learn one structure deeply, learn this one.
+
+Its costs are real but manageable. Hash tables use extra memory for empty buckets. They offer no ordering: iterate a hash table and you get entries in bucket order, which is effectively arbitrary, so "smallest key" or "keys in range" questions are O(n) scans. Worst-case behaviour degrades if many keys collide into one bucket, which is why hash functions must spread keys evenly and why languages randomise hash seeds to stop attackers from crafting colliding inputs. And resizing — rehashing everything into a bigger table when the load factor grows — is an occasional O(n) pause, amortised away just like array growth.
+
+## Trees: order with updates
+
+A binary search tree keeps elements ordered — everything in a node's left subtree is smaller, everything in the right is larger — so search, insertion, and deletion each walk one path from root to leaf. If the tree stays balanced, that path is O(log n) long. Balanced variants such as red-black trees, AVL trees, and B-trees maintain that guarantee by restructuring themselves on update, which is why they underpin ordered maps, sets, and most database indexes. B-trees, with their wide nodes holding many keys, are shaped specifically for disk and cache: one node fetch brings in many keys, so a search over billions of rows touches only a handful of pages.
+
+Trees answer the questions hash tables cannot: smallest and largest, predecessor and successor, everything in a range, everything in sorted order. The price is a log factor on every operation and pointer-heavy nodes. The choice between a hash table and a tree is therefore rarely about speed in the abstract; it is about whether you need order. If you do, pay the log. If you do not, the hash table's constant time and simplicity win.
+
+## Heaps: always knowing the extreme
+
+A heap is a tree with a weaker promise than a search tree: every parent is smaller (in a min-heap) or larger (in a max-heap) than its children. That single invariant puts the minimum or maximum at the root, available in O(1), while insertion and removal of the extreme cost O(log n). Heaps are usually stored in an array, with parent and children located by index arithmetic — a neat example of a tree that enjoys array locality.
+
+Whenever a problem says "repeatedly give me the most urgent, earliest, or largest thing," a heap is the answer: task schedulers, event simulations, Dijkstra's shortest-path algorithm, merging many sorted streams, and finding the top k items in a huge collection without sorting all of it. That last one is worth remembering: to find the 100 largest of a billion values, keep a min-heap of size 100 and stream the data past it — O(n log 100) time and almost no memory, versus sorting a billion items.
+
+## Graphs: when relationships are the data
+
+A graph is a set of vertices connected by edges, and it is the structure for anything defined by relationships: road networks, social connections, dependency trees between software packages, the links between web pages, the states of a game. Two representations dominate. An adjacency matrix — a grid where cell (i, j) records whether i connects to j — gives O(1) edge checks but costs O(V²) memory, unusable for large sparse graphs. An adjacency list — each vertex holding a list of its neighbours — costs memory proportional to vertices plus edges, and is the right choice for almost everything real.
+
+On top of representation sit the traversals. Breadth-first search explores in widening rings and finds shortest paths in unweighted graphs; depth-first search plunges down one path and suits cycle detection, topological ordering, and exhaustive exploration. Both are O(V + E): every vertex and edge visited once. Weighted shortest paths call for Dijkstra's algorithm with a heap; connectivity questions call for union-find, a humble structure that tracks which items belong to the same group with near-constant-time operations. Recognising "this is a graph problem" is often the entire insight — the algorithms after that are standard.
+
+## Tries: structure shared by prefixes
+
+A trie stores strings by their prefixes: each node represents a character, and words sharing a prefix share the path. Looking up a word costs O(length of the word), independent of how many words are stored — a property no hash table can match, since hashing a long key costs time proportional to its length anyway, but the trie additionally answers prefix questions directly: all words starting with "comp", autocomplete suggestions, longest matching prefix for IP routing.
+
+The cost is memory: naive tries allocate a node per character per word, with child pointers mostly empty. Compressed variants — radix trees, Patricia tries — merge single-child chains to reclaim space, and they appear in routers, filesystems, and text indexes. Reach for a trie when prefixes are the query; reach for a hash table when whole keys are.
+
+## The operation table
+
+| Structure | Access / search | Insert | Delete | Ordered? | Signature strength |
+| --- | --- | --- | --- | --- | --- |
+| Array / dynamic array | O(1) by index, O(n) search | O(1) amortised at end, O(n) middle | O(n) middle | By index | Cache-friendly scanning |
+| Linked list | O(n) | O(1) at a known node | O(1) at a known node | By position | Splicing without copying |
+| Hash table | O(1) average | O(1) average | O(1) average | No | Key lookup and membership |
+| Balanced search tree | O(log n) | O(log n) | O(log n) | Yes | Ranges, min/max, sorted order |
+| Heap | O(1) for extreme | O(log n) | O(log n) for extreme | Partially | Repeatedly extracting min/max |
+| Graph (adjacency list) | O(V + E) traversal | O(1) per edge | Varies | No | Relationships and paths |
+| Trie | O(key length) | O(key length) | O(key length) | By prefix | Autocomplete and prefix search |
+
+Read the table as bargains, not rankings. Every row buys its strength by surrendering something in another column.
+
+## How to choose: a field guide
+
+Start from the operations, not the data. Write down what your program actually does most: look up by key, scan in order, insert in the middle, find the minimum repeatedly, traverse relationships, match prefixes. The dominant operation picks the structure; the rest is detail.
+
+Then ask the ordering question. Need sorted order, ranges, or neighbours? Tree. Need only exact lookup? Hash table. Need the extreme over and over? Heap. Need relationships? Graph. Need prefixes? Trie. Need a sequence you mostly append to and scan? Dynamic array, and stop overthinking.
+
+Finally, respect scale and hardware. For small collections — dozens of items — a plain array and a linear scan beat everything fancier, because constants and cache dominate. For huge collections, asymptotics rule and the table decides. And when two structures both fit, prefer the one your language's standard library provides well-tested; a correct, battle-tested implementation of a good structure beats a hand-rolled perfect one.
+
+<Callout title="A worked example" tone="orange">
+Building an LRU cache — fixed capacity, evict the least recently used item — looks hard until you compose two structures: a hash table mapping keys to nodes for O(1) lookup, plus a doubly linked list ordering nodes by recency for O(1) move-to-front and eviction. Neither structure alone suffices; together every operation is O(1). Composition is the advanced move this whole catalogue exists to enable.
+</Callout>
+
+## Common mistakes
+
+**Using a list for membership tests.** Checking `x in list` inside a loop is the single most common accidental O(n²) in real code. Convert to a set first.
+
+**Sorting when you only need the extreme.** Finding the maximum is O(n); sorting to find it is O(n log n) and often mutates data you did not own. Use a heap for top-k, a scan for top-1.
+
+**Reaching for a linked list by reflex.** In modern hardware the array usually wins even at operations the list is "for," unless you hold node references and splice constantly.
+
+**Ignoring memory.** A hash table of a billion entries, a trie of every word, an adjacency matrix of a social network — each can exceed RAM while being algorithmically "correct." Space is a budget, and exceeding it is a crash, not a slowdown.
+
+**Choosing before measuring the workload.** A structure optimised for reads is wrong for a write-heavy system. Know your operation mix, or instrument until you do.
+
+## Frequently asked questions
+
+**Which single structure should a beginner master first?** The dynamic array and the hash table, in that order. Together they cover the majority of everyday programs.
+
+**Are these structures language-specific?** No. Names vary — dict, map, HashMap, unordered_map — but the bargains are identical, which is why this knowledge transfers between languages for a career.
+
+**What about stacks and queues?** They are disciplines rather than layouts: last-in-first-out and first-in-first-out, usually implemented on arrays or linked lists. A queue built on an array with a head index, or a deque, avoids the O(n) front-removal trap.
+
+**When should I build my own structure?** Rarely in production; constantly as practice. Implementing a hash table or a balanced tree once, by hand, teaches more than reading about them ten times.
+
+<KeyPoints title="Key points">
+- A data structure is a bargain about which operations are cheap; there is no best structure, only a best match for a workload.
+- Arrays win by locality: O(1) indexing and cache-friendly scans make the dynamic array the right default.
+- Hash tables give average O(1) lookup and membership but no ordering; trees pay O(log n) to provide order, ranges, and extremes.
+- Heaps repeatedly deliver the minimum or maximum; graphs model relationships; tries answer prefix questions in time proportional to key length.
+- Linked lists keep their edge only when you hold node references and splice — pointer chasing loses to the cache elsewhere.
+- Choose from the dominant operation, check the ordering question, respect scale and memory, and compose structures when one bargain is not enough.
+</KeyPoints>

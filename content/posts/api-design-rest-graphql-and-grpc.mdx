@@ -1,0 +1,137 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+Every API is a bet about how two programs should talk. REST bets on resources and the semantics of HTTP. GraphQL bets that the client should describe exactly the data it needs. gRPC bets on strongly typed contracts and efficient binary transport between services. None of these bets is universally right, and the expensive mistakes come not from picking the "wrong" one in the abstract, but from picking one whose strengths do not match the shape of your problem. This article compares the three from first principles — their mental models, versioning, error handling, caching, and operational costs — and ends with a decision guide you can apply to a real system.
+
+![Abstract illustration of three different API pathways connecting clients to a central server](/images/api-design-rest-graphql-and-grpc.jpg)
+
+## Three mental models
+
+**REST** models the system as resources — nouns like `/users/42` and `/orders/1081` — manipulated with a small set of verbs borrowed from HTTP: `GET` to read, `POST` to create, `PUT` or `PATCH` to update, `DELETE` to remove. Responses are representations, usually JSON, and the design leans on HTTP's built-in machinery: status codes, headers, caching, and content negotiation. REST is less a protocol than an architectural style, which is both its flexibility and the source of endless arguments about what counts as "proper" REST.
+
+**GraphQL** models the system as a typed graph of objects and fields, described by a schema. The client sends a query naming exactly the fields it wants, traversing relationships in one request, and the server returns JSON shaped precisely like the query. There is typically one endpoint, and the schema — not the URL space — is the contract.
+
+**gRPC** models the system as procedures: a service definition in Protocol Buffers declares methods with typed request and response messages, and code generators produce client and server stubs in many languages. Transport is HTTP/2 with binary serialization, supporting unary calls and streaming in both directions. It feels like calling a local function, with the network hidden behind generated code.
+
+<Callout title="The contract is the product">
+Whichever style you choose, consumers build against your contract. The real design work is deciding what the contract promises — shapes, errors, versioning — because changing it later is where the pain lives.
+</Callout>
+
+## The same feature, three ways
+
+Consider fetching a user with their recent orders. In REST, the client might call `GET /users/42` and then `GET /users/42/orders?limit=5` — two round trips, or one if the API offers an embedded representation, at the cost of deciding that embedding for everyone. This is the classic REST tension between **over-fetching** (the user object carries thirty fields when the screen needs three) and **under-fetching** (extra requests to assemble one screen).
+
+GraphQL collapses this into one query:
+
+```graphql
+query {
+  user(id: 42) {
+    name
+    email
+    orders(first: 5) {
+      id
+      total
+      status
+    }
+  }
+}
+```
+
+The response contains exactly those fields. For a mobile app on a slow network, or a frontend team iterating on screens without waiting for backend changes, this is a genuine superpower.
+
+gRPC expresses the same thing as a method:
+
+```proto
+service UserService {
+  rpc GetUserWithOrders(GetUserRequest) returns (UserWithOrders);
+}
+
+message GetUserRequest { int64 user_id = 1; int32 order_limit = 2; }
+```
+
+The response shape is fixed by the schema, like REST, but the payload is compact binary and the client code is generated and type-checked at compile time. For service-to-service calls inside a data centre, where both ends are yours and call volume is high, that efficiency and type safety are the point.
+
+## Versioning and evolution
+
+APIs change; the question is how gracefully. REST APIs commonly version in the URL (`/v2/users`) or via headers. URL versioning is explicit and easy to route, but it forks the whole API surface: every endpoint exists twice, and clients migrate in a big bang. Additive changes — new fields, new endpoints — usually do not need a new version at all if clients ignore unknown fields, a discipline worth enforcing from day one.
+
+GraphQL takes the opposite stance: one evolving schema, no versions. Fields are added freely; deprecated fields are marked and removed only when usage metrics show nobody queries them. Because clients request exact fields, adding data never breaks anyone, and the schema's usage data tells you precisely what is safe to retire. The discipline required is real, though: without deprecation hygiene, the schema accretes forever.
+
+gRPC and Protocol Buffers version at the field level. Every field has a number; new fields get new numbers; removed fields' numbers are reserved so they are never reused. Old clients ignore unknown fields, new clients see defaults for missing ones. This gives excellent forward and backward compatibility for internal services that deploy independently — as long as nobody breaks the numbering rules.
+
+## Errors: three philosophies
+
+REST uses HTTP status codes as the first signal — 404 for missing resources, 409 for conflicts, 422 for validation failures — ideally with a structured error body carrying a machine-readable code and a human-readable message. Done well, generic HTTP tooling, proxies, and clients all understand the broad category of failure for free.
+
+GraphQL almost always returns HTTP 200, with errors inside the payload alongside partial data. This is deliberate: a query can succeed for most fields and fail for one, and the client receives both. The cost is that HTTP-level monitoring sees success everywhere, so observability must move into the GraphQL layer, and distinguishing "your query was invalid" from "the server broke" requires reading error extensions carefully.
+
+gRPC defines its own status codes — `NOT_FOUND`, `INVALID_ARGUMENT`, `UNAVAILABLE`, `DEADLINE_EXCEEDED` — carried with the response, plus optional structured details. The codes are richer than HTTP's for service semantics, and deadlines are a first-class concept: every call carries a time budget that propagates across services, which is exactly what distributed systems need and what REST leaves to convention.
+
+| Dimension | REST | GraphQL | gRPC |
+| --- | --- | --- | --- |
+| Mental model | Resources and HTTP verbs | Typed graph, client-shaped queries | Typed procedures, generated stubs |
+| Payload | JSON (usually) | JSON shaped like the query | Binary Protocol Buffers |
+| Fetching | Fixed representations; over/under-fetching | Exact fields in one request | Fixed messages per method |
+| Versioning | URL or header versions; additive changes | Evolving schema, deprecation by usage | Field numbers; strong compatibility |
+| Errors | HTTP status codes + error body | 200 with in-payload errors, partial data | Rich status codes, deadlines built in |
+| Caching | HTTP caching, CDNs, ETags | Hard at HTTP layer; client caches help | Minimal; not cache-oriented |
+| Streaming | Limited (SSE, chunked) | Subscriptions | Bidirectional streaming native |
+| Best fit | Public APIs, CRUD, web | Product frontends, varied clients | Internal services, high volume |
+
+## Caching: where REST quietly wins
+
+HTTP caching is one of the web's great force multipliers, and REST inherits it: `GET` responses can carry `Cache-Control` and `ETag` headers, be stored by browsers and CDNs, and be revalidated cheaply. A public, read-heavy REST API can offload most traffic to the edge.
+
+GraphQL's single-endpoint, usually-POST design defeats HTTP caches. The ecosystem compensates with client-side normalized caches and, on the server, persisted queries and response caching keyed by query text — workable, but you are rebuilding what HTTP gave REST for free. gRPC, designed for internal calls, largely ignores caching; if a response is cacheable, that logic lives in your services.
+
+## Performance and operational realities
+
+Payload size and serialization cost favour gRPC: Protocol Buffers are typically several times smaller than equivalent JSON and faster to parse, and HTTP/2 multiplexing avoids head-of-line blocking between calls. But for browser clients, gRPC needs a translation layer (gRPC-Web) because browsers cannot speak raw HTTP/2 framing the way gRPC expects — a real friction for public-facing use.
+
+GraphQL's flexibility creates its own operational hazards. A client can craft a deeply nested query that fans out into enormous database work; without depth limits, complexity analysis, and timeouts, one query becomes a denial-of-service vector. The N+1 problem — resolving a list field by querying per item — requires batching loaders as standard practice. REST's fixed endpoints make cost predictable per route, which simplifies rate limiting and capacity planning, at the price of more endpoints to design and maintain.
+
+Security posture differs too. REST authorization is per-endpoint and familiar. GraphQL authorization must be enforced per field and per object, because any client can ask for any combination the schema exposes; treating the schema as public documentation of your data model is wise. gRPC services usually sit inside a trusted network with mutual TLS, and the threat model is correspondingly different.
+
+<Callout title="You are allowed to use more than one" tone="orange">
+Mature systems often combine styles: REST or GraphQL at the public edge where browsers and partners live, gRPC between internal services where efficiency and contracts matter. The boundary, not uniformity, is the design decision.
+</Callout>
+
+## A decision guide
+
+Choose **REST** when the API is public or partner-facing, the domain is naturally resource-shaped, caching matters, and consumers are diverse and unknown. It has the shallowest learning curve, the best tooling ubiquity, and debuggability with nothing more than a browser or curl.
+
+Choose **GraphQL** when you control the clients — especially multiple frontends with different data needs — the data is graph-shaped, and product iteration speed matters more than HTTP caching. Budget for query-cost controls and field-level authorization from the start.
+
+Choose **gRPC** when both ends are your services, call volume is high, latency matters, streaming is needed, or you want compile-time contracts across languages. Keep it off the public internet unless you have a specific reason and the translation layer to match.
+
+Red flags that a choice is straining: REST endpoints multiplying into query-parameter soup to serve one screen; GraphQL used as a thin pass-through with one field per old endpoint; gRPC exposed to browsers through layers of proxies. Each suggests the mental model and the problem have drifted apart.
+
+## Common mistakes
+
+**Treating REST as "JSON over HTTP with verbs in URLs".** `POST /getUser` throws away status codes, caching, and idempotency semantics that clients and infrastructure rely on. `GET` must be safe, `PUT` and `DELETE` idempotent — retries depend on it.
+
+**Exposing your database schema as your API.** Whichever style, the contract should model the domain as consumers understand it, not mirror tables. Internal refactoring should not become a breaking change.
+
+**No pagination or unbounded lists.** Every list endpoint, GraphQL connection, or streaming method needs limits. Cursor-based pagination survives inserts and deletes better than offsets.
+
+**Errors without machine-readable codes.** Human messages change; clients need stable codes to branch on. Provide both.
+
+**Versioning by breaking.** If every change needs a new version, the contract was too rigid. Design for additive evolution first; reserve versions for true breaks.
+
+## Frequently asked questions
+
+**Is GraphQL faster than REST?** It can be, by collapsing round trips and trimming payloads, but a careless resolver layer can make it slower than the REST API it replaced. Measure with your queries and your data.
+
+**Can gRPC be used from a browser?** Through gRPC-Web with a proxy, yes, with some streaming limitations. For a primarily browser-facing API, REST or GraphQL is usually simpler.
+
+**Do I need an API gateway?** Not to start. Gateways earn their keep with many services, cross-cutting auth and rate limiting, or protocol translation — add one when those pains are real.
+
+**Which is easiest to hire for?** REST, by a wide margin; GraphQL next; gRPC experience concentrates in infrastructure and platform teams. Factor team familiarity into the decision honestly.
+
+<KeyPoints title="Key points">
+- REST models resources over HTTP, GraphQL lets clients shape queries against a schema, gRPC offers typed procedures with binary transport.
+- Versioning differs fundamentally: URL versions, schema evolution with deprecation, and field-number compatibility respectively.
+- REST inherits HTTP caching and status semantics; GraphQL trades them for fetching precision; gRPC trades browser reach for efficiency and contracts.
+- Public APIs favour REST, controlled frontends favour GraphQL, internal high-volume services favour gRPC — and combining them is normal.
+- The contract, its errors, and its evolution rules matter more than the transport fashion of the moment.
+</KeyPoints>

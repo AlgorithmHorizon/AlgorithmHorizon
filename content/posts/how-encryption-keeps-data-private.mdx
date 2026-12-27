@@ -1,0 +1,115 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+Almost everything you do online passes through machines you do not control: routers, internet providers, cloud servers, and the networks of strangers. Yet you type passwords, read private messages, and move money through that hostile environment every day. The reason this is possible at all is encryption, the mathematical art of turning readable information into apparent noise for everyone except the intended recipient.
+
+This article explains how encryption actually keeps data private, starting from first principles. We will distinguish symmetric from public-key encryption, see why real systems combine both, walk through what happens when your browser opens a secure connection, and examine certificates, end-to-end encryption, and the honest limits of the technology, including what quantum computers do and do not change.
+
+![A golden key and a silver key exchanging a beam of light between glowing orbs, representing public and private keys in encryption](/images/how-encryption-keeps-data-private.jpg)
+
+## The core idea: security lives in the key, not the method
+
+Encryption transforms plaintext, the readable message, into ciphertext, which should look like random bytes. A key controls the transformation. Decryption with the correct key reverses it; without the key, recovering the plaintext should be computationally infeasible, not merely inconvenient.
+
+A foundational principle, often called Kerckhoffs's principle, says a system should remain secure even if everything about it except the key is public knowledge. Modern ciphers are published, studied by cryptographers worldwide, and implemented in open-source libraries. Their strength comes from keys so large that trying every possibility is beyond any realistic budget. A 128-bit key, for example, has about 3.4 × 10^38 possibilities. Even a hypothetical machine testing a trillion keys per second would need far longer than the age of the universe to search the space. Security, in other words, is an economic statement: breaking the cipher costs more than the information could ever be worth, by an astronomical margin.
+
+This is also why inventing your own cipher is a classic mistake. A home-made scheme has not survived public scrutiny, and history shows that clever-looking designs usually hide fatal flaws. Real systems use standard, heavily analyzed algorithms and spend their effort on using them correctly.
+
+## Symmetric encryption: one key, both directions
+
+In symmetric encryption, the same secret key encrypts and decrypts. The dominant algorithm is AES, the Advanced Encryption Standard, typically with 128-bit or 256-bit keys. AES is fast in hardware, implemented in dedicated processor instructions, and can encrypt gigabytes per second. It is what protects your disk, your messaging app's traffic, and the bulk data of nearly every secure connection.
+
+Two details make symmetric encryption safe in practice rather than merely strong on paper. The first is the mode of operation: the recipe for applying a block cipher like AES to a long message. Modern practice uses authenticated modes such as AES-GCM, which not only hide the content but also produce a tag that detects any tampering. Confidentiality without integrity is a trap; an attacker who cannot read a message may still flip bits in it and cause predictable changes in the decrypted result. Authenticated encryption closes that hole.
+
+The second detail is randomness. Encrypting the same plaintext twice with the same key must not produce the same ciphertext, or patterns leak. Modes therefore mix in a unique value, often called a nonce or initialization vector, for every message. Reusing a nonce with the same key in AES-GCM is a serious implementation error that can compromise both confidentiality and authenticity. The algorithm is rarely the weak point; the handling around it is.
+
+Symmetric encryption has one great unsolved problem: key distribution. Both parties need the same secret key, but if they have never met, how do they agree on one over a network that an eavesdropper can watch? Sending the key in the clear defeats the purpose. This is exactly the problem public-key cryptography was invented to solve.
+
+## Public-key encryption: a key you can publish
+
+Public-key, or asymmetric, cryptography uses a mathematically linked pair of keys. What the public key encrypts, only the corresponding private key can decrypt. The public key can be shared with the whole world; the private key never leaves its owner. Anyone can seal a message to you, but only you can open it.
+
+The classic system is RSA, whose security rests on the difficulty of factoring the product of two large prime numbers. Multiplying two 1024-bit primes is instant; factoring the 2048-bit result back apart is, with known classical methods, utterly impractical. Elliptic curve cryptography, or ECC, achieves similar security with much smaller keys by using the mathematics of points on a curve, where a certain reverse operation is believed to be extremely hard. Smaller keys mean faster operations and less bandwidth, which is why ECC dominates modern protocols, especially on mobile devices.
+
+Public-key operations are, however, far slower than AES and can only handle small amounts of data directly. Nobody encrypts a video file with RSA. Instead, real systems use a hybrid design, and understanding this combination is the key to understanding all practical encryption:
+
+1. Generate a fresh random symmetric key for the session or message.
+2. Encrypt the actual data with AES using that key.
+3. Encrypt only the small symmetric key using the recipient's public key.
+4. Send both parts; the recipient recovers the symmetric key with their private key, then decrypts the data.
+
+You get the speed of symmetric encryption and the key-distribution magic of public-key encryption in one construction.
+
+| Property | Symmetric (AES) | Public-key (RSA, ECC) |
+| --- | --- | --- |
+| Keys | One shared secret | Public/private pair |
+| Speed | Very fast, hardware accelerated | Slow, small inputs only |
+| Main problem | Agreeing on the key secretly | Cost and complexity |
+| Typical role | Encrypting the actual data | Key exchange, signatures, identity |
+
+## Key exchange: agreeing on a secret in public
+
+There is an even more elegant solution to key distribution, based on the Diffie-Hellman idea. Two parties each generate a private random value and exchange public values derived from it. Each side combines its own private value with the other's public value and arrives at the same shared secret, while an eavesdropper who saw only the public values cannot compute it. It feels like magic, and the underlying mathematics, whether modular exponentiation or elliptic curves, is what makes the magic sound.
+
+Modern TLS uses ephemeral elliptic-curve Diffie-Hellman, and the word ephemeral carries an important promise: forward secrecy. A fresh key pair is created for each session and discarded afterwards. Even if a server's long-term private key is stolen years later, recorded traffic from past sessions cannot be decrypted, because the session keys no longer exist anywhere. Forward secrecy turned a future compromise from a retroactive catastrophe into a bounded incident, and it is now expected of any serious protocol.
+
+## TLS: what actually happens when you open a secure site
+
+Transport Layer Security, the protocol behind HTTPS, assembles all of these pieces. When your browser connects to a website, a handshake roughly like this takes place:
+
+```text
+Browser -> Server : hello, supported algorithms, random value
+Server  -> Browser: chosen algorithms, certificate, public key material
+Both sides        : derive fresh session keys via key exchange
+Browser <-> Server: application data encrypted with AES-GCM
+```
+
+The certificate is the piece that answers the identity question. Encryption alone guarantees you are talking privately to someone; the certificate is meant to guarantee that someone is actually your bank. A certificate binds a domain name to a public key and is signed by a certificate authority, an organization browsers are configured to trust. The browser verifies the signature chain, checks that the name matches the site you requested, and checks expiry. If any check fails, you get the famous warning page, and proceeding anyway means accepting that you might be encrypting your password very securely to an impostor.
+
+This trust system is imperfect. Hundreds of authorities are trusted by default, and any one of them issuing a fraudulent certificate can undermine the whole model, which is why certificate transparency logs now publicly record issued certificates so mis-issuance can be detected. Still, the combination of encryption, authentication, and forward secrecy in TLS is one of the most successful security deployments in computing history: the padlock in your address bar represents mathematics, infrastructure, and governance working together in milliseconds.
+
+<Callout title="Encryption is not the same as trust">
+TLS encrypts the connection to whoever holds the certificate for that domain. It does not vouch for the honesty of the site itself. A phishing page can have a perfectly valid certificate and a padlock. Encryption protects data in transit; it cannot tell you whether the destination deserves your data.
+</Callout>
+
+## End-to-end encryption: removing the middleman entirely
+
+Standard TLS protects data between you and a server, but the server itself can read everything, because it is one end of the encrypted connection. For messaging, that means the provider could, in principle, read your conversations, and could be compelled to hand them over.
+
+End-to-end encryption removes the provider from the circle of trust. Messages are encrypted on the sender's device with keys only the recipient's device holds, and the server merely relays ciphertext it cannot read. Modern designs, pioneered by the Signal protocol and adopted widely, go further: they rotate keys continuously so that compromising a device today does not expose yesterday's messages, a property related to forward secrecy, and they recover security automatically after a compromise, called post-compromise security or healing.
+
+The trade-offs are real. If the provider cannot read your messages, it also cannot recover them when you lose your phone, search them on a server, or scan them for abuse. End-to-end encryption is a deliberate choice about who is trusted, and it shifts responsibility for backups and key verification to the user. Verifying a contact's safety number, for instance, is how you confirm no one has substituted keys in the middle.
+
+## Encryption at rest, and the problem of keys
+
+Data also needs protection where it sits: on disks, in databases, and in backups. Full-disk encryption with AES makes a stolen laptop a brick of ciphertext rather than a diary, provided the device is off or locked and the passphrase is strong. The key is typically wrapped, meaning encrypted itself, by a key derived from your password through a slow, salted derivation function, the same family of techniques used for password storage.
+
+This reveals the eternal truth of the field: encryption moves the problem to key management. Keys must be generated with good randomness, stored separately from the data they protect, rotated periodically, backed up carefully, and destroyed when no longer needed. More real-world encryption failures come from keys left in the same database as the ciphertext, keys hard-coded in applications, or backups that were never encrypted at all, than from any weakness in AES or ECC. A locked door with the key taped to it is not a security control.
+
+<Callout title="The metadata caveat" tone="orange">
+Encryption hides content, not necessarily context. Who communicated with whom, when, how often, and from where, the metadata, often remains visible to networks and providers, and metadata alone can reveal a great deal. Strong privacy design considers metadata as carefully as message content.
+</Callout>
+
+## What about quantum computers?
+
+A sufficiently large quantum computer running Shor's algorithm would break RSA and elliptic-curve cryptography, the public-key systems used for key exchange and signatures. It would not break AES in the same way; Grover's algorithm only halves the effective key length, which is why AES-256 is considered comfortably quantum-resistant.
+
+Two consequences follow. First, recorded encrypted traffic is a concern today, because an adversary can store ciphertext now and decrypt it later if quantum machines arrive, sometimes called harvest now, decrypt later. Second, the field is migrating to post-quantum cryptography: new public-key algorithms based on mathematical problems believed hard even for quantum computers. Standards for these algorithms have been published in recent years, and major browsers and messaging platforms have begun deploying hybrid key exchange that combines classical and post-quantum methods, so security holds if either one remains sound. The transition will take years, but it is already under way, and it illustrates a healthy pattern: cryptography evolves before the break, not after.
+
+## Common misconceptions
+
+**"256-bit encryption" on a product page means I am safe.** Key length is one ingredient. Algorithm choice, mode, randomness, key storage, and implementation quality matter at least as much. Marketing numbers are not a security audit.
+
+**If I use a VPN, I do not need HTTPS.** A VPN encrypts traffic to the VPN provider, shifting trust rather than removing it. TLS encrypts to the destination itself. They solve different problems and can complement each other.
+
+**Encryption makes me anonymous.** It hides content from eavesdroppers, but your provider, the websites you visit, and network metadata can still identify you. Anonymity requires additional tools and careful behavior.
+
+**Deleted encrypted data is gone.** If the key still exists and a copy of the ciphertext survives in a backup, the data survives. Conversely, destroying the key is a legitimate way to destroy data, called crypto-shredding.
+
+<KeyPoints>
+- Modern encryption is public mathematics with secret keys; AES handles bulk data quickly, while public-key systems solve key distribution and identity.
+- Real protocols are hybrids: agree on fresh session keys with ephemeral key exchange for forward secrecy, then encrypt data with authenticated symmetric encryption.
+- Certificates bind keys to names, but a padlock proves a private connection, not an honest destination.
+- End-to-end encryption removes the service provider from the trust circle, at the cost of recovery and server-side features.
+- Key management, randomness, and implementation quality cause most real failures; post-quantum migration is already addressing the quantum threat to public-key systems.
+</KeyPoints>

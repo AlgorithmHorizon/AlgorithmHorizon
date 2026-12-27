@@ -1,0 +1,124 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+Every programmer eventually writes code that works beautifully on the test data and then falls over in production. The cause is almost never that the computer got slower. The cause is that the data got bigger, and the algorithm's appetite grew faster than the data did. Big O notation is the tool for predicting that appetite before it bites you.
+
+It has a reputation for being academic — Greek letters, limits, proofs. In practice it is a practical engineering instrument, closer to a fuel-consumption rating than to pure mathematics. This article explains what Big O actually measures, how to read it, where it misleads, and how to combine it with real measurement so your code scales on purpose rather than by luck.
+
+![Glowing curves rising at different steepness over a dark grid, with a runner choosing the gentle path](/images/big-o-notation-explained.jpg)
+
+## The question Big O answers
+
+Suppose a function takes some input of size n — n items in a list, n characters in a string, n rows in a table. As n grows, how does the work grow? Not the exact number of seconds, which depends on the machine, the language, and the weather inside the data centre, but the shape of the growth. If you double the input, does the work stay the same, double, quadruple, or explode beyond any hope?
+
+That shape is what Big O describes. We say an algorithm is O(n) if its work grows in proportion to n, O(n²) if it grows with the square, O(log n) if it grows with the logarithm, and so on. Formally, f(n) is O(g(n)) if f eventually stays below some constant multiple of g. The formal definition matters less than the two things it deliberately throws away: constant factors and small-input behaviour. Big O cares about the long run, because the long run is where systems die.
+
+Consider searching a list for a value. Scanning from the start checks each item once: double the list, double the worst-case work — O(n). Searching a sorted list by repeatedly halving it — binary search — adds just one extra step each time the list doubles: O(log n). Comparing every pair of items, as a naive duplicate-checker does, quadruples when the input doubles: O(n²). These are not small differences. At n = 1,000,000, an O(n) scan does a million operations, binary search does about twenty, and the pairwise approach does five hundred billion. No hardware upgrade bridges that gap; the algorithm is the upgrade.
+
+## The growth rates you will actually meet
+
+A handful of complexity classes cover nearly everything in everyday programming:
+
+| Notation | Name | Doubling n does what? | Typical example |
+| --- | --- | --- | --- |
+| O(1) | Constant | Nothing | Array index, hash lookup |
+| O(log n) | Logarithmic | Adds one step | Binary search, balanced tree lookup |
+| O(n) | Linear | Doubles the work | Scanning a list, finding a maximum |
+| O(n log n) | Linearithmic | Slightly more than doubles | Good sorting algorithms |
+| O(n²) | Quadratic | Quadruples the work | Comparing all pairs, naive nested loops |
+| O(2^n) | Exponential | Squares the work | Trying every subset |
+| O(n!) | Factorial | Catastrophic | Trying every ordering |
+
+To feel the scale, imagine each operation takes a nanosecond — roughly a modern CPU's pace. At n = 50, O(n²) finishes in 2.5 microseconds, O(2^n) needs about 13 days, and O(n!) needs longer than the age of the universe by an absurd margin. This is why exponential algorithms are not "slow" in the ordinary sense; they are a different category of impossible, usable only for tiny inputs or with clever pruning.
+
+Notice also how close O(n) and O(n log n) sit. Sorting a million items with an O(n log n) algorithm takes about twenty million comparisons — entirely practical. The jump that hurts is usually from linearithmic to quadratic, which is exactly the jump hidden inside an innocent-looking nested loop or an unindexed database query.
+
+## Reading code for complexity
+
+The skill is mechanical once you know the patterns. A single loop over the input is O(n). A loop inside a loop over the same input is O(n²). A loop that halves the problem each iteration is O(log n). Recursion multiplies: a function that calls itself twice on half the input, like mergesort, gives O(n log n); a function that calls itself twice on input smaller by one, like naive Fibonacci, gives O(2^n).
+
+Here is the classic trap, a duplicate check written two ways:
+
+```python
+def has_duplicate_slow(items):
+    for i in range(len(items)):
+        for j in range(i + 1, len(items)):
+            if items[i] == items[j]:
+                return True
+    return False
+
+def has_duplicate_fast(items):
+    seen = set()
+    for item in items:
+        if item in seen:
+            return True
+        seen.add(item)
+    return False
+```
+
+The first is O(n²) time and O(1) extra space. The second is O(n) time and O(n) space, because set membership is O(1) on average. That exchange — memory for speed — is the most common bargain in algorithm design, and Big O is the language for stating its terms precisely. Note the hidden assumption, though: hash lookups are O(1) average, not guaranteed. Adversarial input can force collisions and degrade a hash table toward O(n) per operation, which is why some languages randomise their hash seeds.
+
+<Callout title="The loop is not the whole story">
+Complexity hides inside library calls. A single line like `if x in some_list` inside a loop is O(n) per call for a list, making the whole thing O(n²), while the same line with a set is O(1). Reading for Big O means knowing the cost of every operation you invoke, not just counting your own loops.
+</Callout>
+
+## Best, average, worst — and amortised
+
+A single algorithm can have several honest answers depending on the input. Linear search is O(1) if the item is first, O(n) if it is last or absent. Quicksort averages O(n log n) but degrades to O(n²) on unlucky or adversarial pivots. When someone quotes a complexity, the first question is: which case? For user-facing systems, worst case often matters most, because attackers and accidents both find it. For throughput systems, the average may be the right lens.
+
+Amortised analysis handles operations that are usually cheap and occasionally expensive. Appending to a dynamic array — a Python list, a Java ArrayList, a Rust Vec — is O(1) most of the time, but when the backing storage fills, the array copies everything into a larger block: an O(n) operation. Spread across all the cheap appends that led to it, the average cost per append is still O(1), provided the array grows geometrically, typically by doubling. This is why appending in a loop is fine, while inserting at the front of an array — shifting every element, every time — is O(n) per insert and O(n²) overall. The data structure's growth policy is part of its complexity, invisible in the syntax.
+
+## Space complexity: the other budget
+
+Time gets the attention, but memory is a budget too, and Big O describes it the same way. An algorithm that builds a set of every item uses O(n) space. A recursive algorithm uses stack space proportional to its depth: a recursive binary search is O(log n) space, a recursive list traversal O(n), and deep enough recursion crashes with a stack overflow — a space failure wearing a time costume.
+
+Space and time trade against each other constantly. Caching results (memoisation) spends memory to buy speed, turning exponential recursion into linear time. Streaming processing does the reverse: processing a file line by line uses O(1) space where loading it whole uses O(n), at the cost of not being able to jump around. Neither direction is virtuous in itself. The engineering question is which resource is scarce in your situation — and the answer changes between a phone, a server, and a data pipeline.
+
+## Where Big O misleads
+
+Big O throws away constant factors, and sometimes the constants are the story. An O(n²) algorithm with tiny constants beats an O(n log n) algorithm with huge ones on small inputs, which is why production sorting libraries switch to insertion sort — quadratic, but lean — for short runs. If your n is guaranteed small (a chessboard has 64 squares; a hand of cards has 13), asymptotic analysis is nearly irrelevant and clarity should win.
+
+Cache behaviour is the second blind spot. Modern CPUs fetch memory in blocks, so an algorithm that walks memory sequentially can be many times faster than one that jumps around, even at identical Big O. A linked list and an array both scan in O(n), but the array scan is typically far faster because each cache line brings in the next several elements for free. Big O counts operations; hardware charges for memory access patterns.
+
+Third, the input size is not always what you think. An algorithm that is O(n) in the number of users but runs once per request is really about requests per second. A "linear" report over a table that grows by a million rows a day is a scheduled outage. Always ask: n of what, growing how fast, multiplied by how many calls?
+
+<Callout title="A practical rule" tone="orange">
+Use Big O to eliminate designs that cannot scale, then measure the survivors. Analysis tells you which algorithms are still standing at a hundred times your current data; benchmarks tell you which of those is fastest on your hardware, with your data, today.
+</Callout>
+
+## Measuring instead of guessing
+
+Theory and measurement are partners. A simple, powerful technique is the doubling test: run your code on inputs of size n, 2n, 4n, 8n and watch the times. If each doubling doubles the time, you are looking at linear behaviour. If it quadruples, quadratic. If it barely moves, logarithmic or constant. This catches the complexity you actually shipped, including the library calls and database queries you forgot to count.
+
+Profilers go further, showing where time actually goes. The classic finding is that the hot spot is not the algorithm you were worried about but something mundane: string concatenation in a loop (quadratic in many languages, because each concatenation copies the whole string), a query inside a loop hitting the database n times (the notorious N+1 problem), or logging that formats messages nobody reads. Each of these is a Big O problem in disguise — work multiplying with input size where you expected it to add.
+
+Two cautions about measuring. First, test with realistic data shapes: sorted input, random input, and adversarial input can give wildly different times for the same code, as quicksort demonstrates. Second, measure at scales beyond today's, because the whole point is the growth curve. A benchmark at one size tells you a constant; a benchmark across sizes tells you the truth.
+
+## Common mistakes
+
+**Optimising the wrong thing.** Shaving microseconds off an O(n) scan while an O(n²) join runs downstream is rearranging deck chairs. Find the dominant term first — in the code and in the profiler.
+
+**Assuming the library is magic.** `sort` is O(n log n), but sorting inside a loop is O(n² log n). Membership tests, string building, and repeated copying all carry costs that compound.
+
+**Forgetting that n grows.** Code written for a hundred users runs for a million. The time to choose the scalable structure is when it is still cheap to change — usually at the start, and the cost of choosing well is often just picking a set instead of a list.
+
+**Treating average as a promise.** Hash tables, quicksort, and many randomised algorithms are fast on average and slow in the worst case. If the worst case is reachable by an attacker, it is not a footnote; it is a vulnerability.
+
+## Frequently asked questions
+
+**Is O(n) always better than O(n²)?** Asymptotically yes, but for small n the quadratic algorithm may be faster and simpler. The crossover point is an empirical question.
+
+**What does the O stand for?** "Order of" — the order of growth. The notation comes from mathematics, where it describes how functions behave as inputs grow without bound.
+
+**Can an algorithm be faster than O(n) and still examine everything?** No. If the answer depends on every element, you must at least look at every element, so O(n) is a floor. Several problems have proven lower bounds of this kind; comparison sorting cannot beat O(n log n), which is why that class is the target rather than a disappointment.
+
+**Does Big O apply to memory and network too?** Yes — space complexity, and even communication complexity. Any resource that scales with input size can be described this way.
+
+<KeyPoints title="Key points">
+- Big O describes how work grows as input grows, ignoring constants and small inputs — the shape of the curve, not the stopwatch.
+- The classes that matter daily: O(1), O(log n), O(n), O(n log n), O(n²), and the exponential cliff beyond.
+- Count library calls, not just your loops; a membership test inside a loop can secretly square your complexity.
+- Ask which case is being quoted — best, average, worst, or amortised — and whether an attacker can reach the worst.
+- Time and space trade against each other; state both, and choose based on which resource is scarce.
+- Analysis eliminates designs that cannot scale; the doubling test and a profiler verify what you actually shipped.
+</KeyPoints>

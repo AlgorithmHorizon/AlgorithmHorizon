@@ -1,0 +1,103 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+You click a link in Dhaka, London or Ohio, and half a second later a page appears that was assembled on a computer on another continent. It feels like magic, and that feeling hides something important: the internet is not one network, one company or one technology. It is roughly 75,000 independently operated networks that have agreed, through a small set of shared protocols, to pass each other's traffic along. Everything you experience online — the speed, the failures, the security warnings — falls out of how those protocols divide the work.
+
+This article follows a single request from your click to a server across an ocean and back. We will look at each layer in the order it actually happens: finding the server (DNS), opening a reliable conversation (TCP), moving packets across independent networks (IP and routing), proving identity and encrypting the conversation (TLS), asking for the page (HTTP), and finally why the answer usually comes from much closer than you think (CDNs). Along the way we will separate two quantities people constantly confuse: latency and bandwidth.
+
+![A laptop sending a glowing stream of data across a world map and undersea cables to a distant data center](/images/how-the-internet-actually-works.jpg)
+
+## Step 1: DNS — turning a name into an address
+
+Computers route traffic to numeric IP addresses, not names. Before your browser can send anything, it must translate `example.com` into an address such as `93.184.215.14` (IPv4) or a longer IPv6 address. That translation is the job of the Domain Name System, and it is a distributed database rather than a single directory.
+
+Your device asks a *recursive resolver* — usually run by your internet provider or a public service — and the resolver does the legwork. It asks a root server where `.com` lives, asks the `.com` servers where `example.com` is managed, then asks that domain's authoritative servers for the final answer. The whole chain sounds slow, but aggressive caching makes it fast in practice: every answer carries a time-to-live (TTL), and resolvers and browsers reuse cached answers until the TTL expires. A typical lookup that misses every cache takes tens of milliseconds; a cached one is effectively free.
+
+Two consequences matter. First, DNS is a control point: whoever controls the answer controls where your traffic goes, which is why DNS responses are increasingly encrypted (DNS over HTTPS or TLS) and signed (DNSSEC). Second, one name can return many addresses. Large services return different addresses depending on where you ask from, which is the first hint that "the server" is really a fleet.
+
+<Callout title="A useful mental model">
+Think of DNS as asking for directions before a trip, IP as the road network, TCP as a phone call with careful turn-taking, TLS as speaking in a private language only you and the other party understand, and HTTP as the actual conversation. Each layer only depends on the one below it, which is why the system can evolve piece by piece.
+</Callout>
+
+## Step 2: IP — packets, not connections
+
+The Internet Protocol does one job: move small chunks of data, called packets, from a source address to a destination address across networks it does not control. A packet is typically up to about 1,500 bytes on most links, so a web page is chopped into thousands of packets, each carrying its own header with source and destination addresses.
+
+IP is deliberately unreliable. Packets can be lost, duplicated, delayed or delivered out of order, and IP promises none of that away. This sounds like a flaw, but it is the core design decision that made the internet resilient: routers in the middle stay simple and stateless, forwarding each packet toward its destination using routing tables, without remembering your conversation. If a link fails, routing protocols such as BGP (between networks) and OSPF or IS-IS (inside a network) recompute paths and packets flow around the damage. The famous line that the internet "routes around censorship" is really a statement about this: there is no single path, so there is no single point to block — although chokepoints certainly exist in practice.
+
+Your packet's journey probably looks like this: laptop to home router, router to your provider's local network, then through one or more transit providers, possibly into an undersea fiber-optic cable, then into the destination network and finally to a specific machine. Each hop adds a little delay, and the physical distance sets a hard floor: light in fiber travels at roughly 200,000 km per second, so a round trip across the Atlantic cannot be faster than about 60 milliseconds no matter how good the equipment is. Physics is the one latency budget nobody can negotiate.
+
+## Step 3: TCP — reliability built on top of unreliability
+
+Because IP can lose packets, applications that need every byte — web pages, files, messages — use the Transmission Control Protocol. TCP turns the packet stream into a reliable, ordered byte stream. It numbers every byte, the receiver acknowledges what arrived, and the sender retransmits anything that goes missing. It also performs congestion control: it probes how much data the path can carry and backs off when packets start dropping, which is what stops millions of simultaneous senders from collapsing shared links.
+
+Opening a TCP connection costs a round trip: the famous SYN, SYN-ACK, ACK handshake. That cost shaped a decade of protocol design. HTTP/2 multiplexes many requests over one connection so you pay the handshake once. HTTP/3 goes further and replaces TCP with QUIC, a protocol built on UDP that merges the transport and encryption handshakes and avoids head-of-line blocking, where one lost packet stalls everything behind it. The trend is consistent: round trips are expensive, especially on intercontinental paths, so modern protocols exist largely to waste fewer of them.
+
+Not everything wants reliability. Live video, voice calls and games often use UDP directly and accept occasional loss, because a retransmitted packet that arrives 200 milliseconds late is useless for a conversation happening now. Choosing TCP or UDP is really choosing what you value more: completeness or timeliness.
+
+## Step 4: TLS — proving who you are talking to, then encrypting
+
+Once the connection exists, your browser and the server run the TLS handshake. The server presents a certificate that binds its name to a public key, signed by a certificate authority your device trusts. Your browser checks the signature chain, the name and the expiry date. Then both sides use asymmetric cryptography to agree on fresh session keys, and from that point the conversation is encrypted with fast symmetric ciphers. TLS 1.3, the current version, completes this in a single round trip and can even resume previous sessions with zero round trips.
+
+TLS provides three distinct guarantees that are worth separating: *confidentiality* (eavesdroppers cannot read the traffic), *integrity* (tampering is detected), and *authentication* (you are talking to the holder of the certificate for that name, not an impostor). It does not hide metadata — an observer can still see which IP addresses you connect to, when, and roughly how much data moves. That distinction explains why HTTPS is necessary but not sufficient for privacy.
+
+## Step 5: HTTP — the actual request
+
+Only now, several round trips after your click, does your browser send the request you think of as "loading the page":
+
+```http
+GET /articles/how-the-internet-works HTTP/2
+Host: example.com
+Accept: text/html
+Accept-Encoding: gzip, br
+```
+
+The server — often several machines behind a load balancer — produces a response: a status code, headers, and the HTML body. The browser then discovers it needs stylesheets, scripts, fonts and images, and fetches those too, ideally in parallel over the same connection. A modern page can involve dozens to hundreds of requests, which is why connection reuse and caching matter so much. Caching headers let your browser store copies and revalidate them cheaply, so a repeat visit may transfer almost nothing.
+
+## Step 6: CDNs — why the server is rarely across the ocean
+
+Here is the twist: for most popular sites, your request never crosses an ocean at all. A content delivery network places cache servers in hundreds of cities, and DNS or routing steers you to a nearby one. Static assets — images, scripts, video segments — are served from that nearby cache. Only cache misses and truly dynamic requests travel back to the origin. This is why a video can start instantly in a country where the company has no office: the bytes were already nearby, placed there because someone else nearby watched first, or because the CDN predicted demand.
+
+CDNs also absorb attacks. A distributed denial-of-service flood that would crush one origin is spread across the CDN's edge, where much of it can be filtered before it concentrates anywhere.
+
+## Latency is not bandwidth
+
+People say "fast internet" as if it were one number, but two independent quantities decide your experience:
+
+| Quantity | What it measures | Typical values | What it feels like |
+|---|---|---|---|
+| Latency | Time for one packet to go and return | 5–20 ms nearby, 80–200 ms intercontinental | Responsiveness; how soon anything starts |
+| Bandwidth | How much data per second the path carries | 10 Mbps to 10 Gbps | Throughput; how quickly big downloads finish |
+
+A satellite link can offer high bandwidth and terrible latency: a film downloads quickly once it starts, but every click feels sluggish because each round trip takes half a second. Web browsing is dominated by round trips — DNS, TCP, TLS, request, then sub-resources — so latency usually matters more than the headline bandwidth your provider advertises. This is also why protocol work focuses on removing round trips rather than making packets bigger.
+
+<Callout title="Try it yourself" tone="orange">
+Open a terminal and run `ping` against a nearby site and then one on another continent; the difference is mostly geography. Then run a traceroute (`tracert` on Windows) to see each router hop and where delay accumulates. The asterisks you may see are routers that simply choose not to answer probes — not necessarily a failure.
+</Callout>
+
+## Common misconceptions
+
+**"The internet is the web."** The web (HTTP) is one application. Email, messaging, games, DNS itself and countless machine-to-machine protocols run on the same IP substrate.
+
+**"My data takes one path."** Packets from the same page can take different routes, and the return path often differs from the forward path. Routing is per-packet and asymmetric.
+
+**"Faster plan, faster everything."** Beyond a point, extra bandwidth does nothing for a page load bounded by latency and server response time. The bottleneck moves; it rarely disappears.
+
+**"HTTPS means nobody can see anything."** Content is encrypted; destinations, timing and volume are not. And the server at the other end sees everything you send it, by design.
+
+## Frequently asked questions
+
+**Who owns the internet?** Nobody and everybody. Providers own their networks and interconnect through peering and transit agreements. Standards bodies such as the IETF define protocols; registries allocate addresses and names. The system works because participation is more valuable than isolation.
+
+**Why does a page sometimes load slowly even on a fast connection?** Any layer can dominate: a slow DNS resolver, a distant origin with no CDN, a server doing expensive work per request, or a page that loads hundreds of unoptimized resources. Diagnosing means finding which layer, not buying more bandwidth.
+
+**What breaks when an undersea cable is cut?** Traffic reroutes over surviving cables, so the effect is usually higher latency and reduced capacity rather than total outage — unless a region depends on very few cables, in which case the impact can be severe.
+
+<KeyPoints>
+- DNS translates names to addresses through a cached, distributed hierarchy; it is also a steering mechanism for large services.
+- IP moves packets unreliably across independent networks; simplicity in the middle is what makes the whole system resilient.
+- TCP adds reliability, ordering and congestion control; QUIC and HTTP/3 exist to cut round trips and head-of-line blocking.
+- TLS authenticates the server and encrypts content, but metadata such as destinations and timing remains visible.
+- CDNs mean most bytes come from a nearby cache, not across an ocean.
+- Latency (round-trip time) and bandwidth (capacity) are different; browsing speed is usually latency-bound, and physics sets the floor.
+</KeyPoints>

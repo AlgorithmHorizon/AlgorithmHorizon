@@ -1,0 +1,125 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+Ask a large language model to finish the sentence "The capital of France is" and it will almost certainly say "Paris". Ask it to write a poem, debug a program, or summarize a contract, and it will do something that looks, from the outside, like understanding. Yet the mechanism underneath is startlingly simple to state: the model predicts the next piece of text, over and over, one piece at a time. Everything interesting about these systems — their fluency, their reasoning-like behaviour, and their confident mistakes — emerges from how that prediction is computed and how the predictor was trained.
+
+This article explains the machinery from first principles. We will follow a piece of text through tokenization, embeddings, the transformer architecture and its attention mechanism, then look at the three stages of training, how text is generated at inference time, why hallucination is a structural feature rather than a bug, and how researchers evaluate systems whose outputs have no single correct answer.
+
+![Abstract illustration of glowing text tokens flowing into layered neural network attention arcs](/images/how-large-language-models-work.jpg)
+
+## The core idea: a probability distribution over what comes next
+
+A language model is a function. Its input is a sequence of symbols; its output is a probability for every symbol that could come next. If the input is "The capital of France is", the output might assign 0.92 to " Paris", 0.02 to " Lyon", a tiny probability to " the", and essentially zero to " banana". To generate text, the system picks one symbol — usually not always the most probable one, for reasons we will see — appends it to the input, and runs the function again. A 500-word answer is 500 or so repetitions of this loop.
+
+That framing matters because it tells you what the model is optimized for. During training, the model is rewarded exactly when it assigns high probability to the symbol that actually came next in real text, and punished when it does not. The training objective, called cross-entropy loss, is essentially a measure of surprise: how surprised was the model by the true continuation? Minimizing surprise over trillions of examples forces the model to internalize grammar, facts, styles, genres, and a great deal of the structure of the world that text describes — not because anyone programmed those things in, but because predicting text well is impossible without them. To predict the next word of a physics textbook you need some physics; to predict the next line of a dialogue you need some sense of what people want.
+
+<Callout title="Prediction is not the same as lookup">
+A language model does not search a database of sentences and copy one out. It computes a fresh probability distribution from its parameters every time. Two identical prompts can produce different answers, and a sentence the model generates may never have existed anywhere before.
+</Callout>
+
+## Step one: tokenization, or why models do not see letters
+
+Models do not read characters, and they do not quite read words either. Text is first split into **tokens**: chunks of characters drawn from a fixed vocabulary, typically 30,000 to 200,000 entries. Common words are single tokens (" the", " Paris"), while rare words are assembled from pieces. "Tokenization" might become "Token", "ization"; a long number might be split digit by digit; an unusual name might fragment into several pieces.
+
+The dominant method, byte-pair encoding, is learned from data: start with individual bytes, then repeatedly merge the most frequent adjacent pair into a new token. The result is a vocabulary tuned to the training corpus, which is why models handle English more efficiently than languages that were rarer in training — the same sentence may cost far more tokens in one language than another.
+
+Tokenization explains several famous quirks. Models can struggle to count letters in a word, because the letters are not individually visible inside a token. Arithmetic is harder than it looks because numbers are chunked inconsistently. And pricing and context limits are measured in tokens, not words: a rough rule for English is that one token is about three quarters of a word, so 1,000 tokens is roughly 750 words.
+
+## Step two: embeddings turn symbols into geometry
+
+Each token is converted into a vector of numbers — a list that might be several thousand entries long — called an **embedding**. At the start of training these vectors are random. By the end, they have organized themselves so that tokens used in similar ways sit near each other in the vector space, and directions in the space correspond to meaningful relationships. The classic demonstration from earlier embedding research is that vector arithmetic can capture analogies: the vector for "king" minus "man" plus "woman" lands near "queen". Modern models learn far richer structure than that toy example suggests.
+
+Position matters too. "Dog bites man" and "man bites dog" contain the same tokens, so the model adds positional information to each embedding, encoding where in the sequence each token sits. The result is a sequence of vectors that the rest of the network will refine, layer by layer, into a representation of what the text means in context — and finally into next-token probabilities.
+
+## Step three: the transformer and attention
+
+Almost every modern large language model is built on the **transformer** architecture, introduced in 2017. A transformer is a stack of identical layers — dozens of them in large models — and each layer does two things: it lets tokens exchange information through **attention**, and it processes each token's vector through a feed-forward network.
+
+Attention answers a simple question for every token: which earlier tokens are relevant to understanding me? Each token produces three vectors: a *query* (what I am looking for), a *key* (what I offer), and a *value* (what I will pass along if selected). A token compares its query against the keys of all previous tokens; the matches, scaled and normalized into weights that sum to one, determine how much of each token's value flows into it. In the sentence "The trophy does not fit in the suitcase because it is too big", attention is the mechanism that can route information from "trophy" to "it", resolving what "it" refers to.
+
+Real models run many attention "heads" in parallel, each free to specialize: one head may track syntax, another may copy names, another may watch for matching brackets in code. And because attention lets every token look directly at every earlier token, the model can connect a pronoun to a name mentioned thousands of words earlier — provided that text is still inside its **context window**, the maximum sequence length it can process at once. Anything outside the window simply does not exist for the model.
+
+| Component | What it does | Why it matters |
+| --- | --- | --- |
+| Tokenizer | Splits text into vocabulary chunks | Sets cost, context usage, and letter-level blind spots |
+| Embeddings | Map tokens to vectors | Turns discrete symbols into learnable geometry |
+| Attention | Routes information between tokens | Resolves references and long-range dependencies |
+| Feed-forward layers | Transform each vector independently | Where much factual association is stored |
+| Output head | Scores every vocabulary token | Produces the next-token probability distribution |
+
+There is a cost hiding in attention: comparing every token with every earlier token grows quadratically with sequence length. Doubling the context roughly quadruples that part of the computation, which is why long-context models require engineering tricks — sparse attention patterns, compressed key-value caches, and hardware-aware kernels — rather than just bigger budgets.
+
+## Training stage one: pre-training on the written world
+
+Pre-training is where the model learns language and knowledge. The recipe is conceptually simple: gather an enormous corpus of text — books, articles, code, documentation, web pages — and train the network to predict each token from the ones before it, adjusting its billions of parameters by gradient descent to reduce surprise. This runs on thousands of specialized chips for weeks or months.
+
+Two empirical regularities, called scaling laws, govern this stage. First, loss decreases predictably as you increase model size, data, and compute together; researchers can forecast a large run's quality from smaller experiments. Second, capabilities do not all arrive smoothly. Some skills, like multi-step arithmetic or following a format, appear abruptly once scale crosses a threshold, which makes forecasting behaviour harder than forecasting loss.
+
+<Callout title="Why data quality beats data quantity" tone="orange">
+Doubling a corpus by adding duplicated, low-quality, or machine-generated text does not double what a model learns, and can make it worse. Modern training pipelines spend enormous effort filtering, deduplicating, and balancing sources, because the model becomes a compressed reflection of whatever it read.
+</Callout>
+
+## Training stage two: instruction tuning
+
+A purely pre-trained model is a completion engine, not an assistant. Ask it "What is the capital of France?" and it might continue with more quiz questions, because that is what such text usually does. **Instruction tuning** fixes the mismatch: the model is further trained on curated examples of instructions paired with good responses, teaching it the conversational format — answer the question, follow the constraint, use the requested tone.
+
+This stage is comparatively small in data but transformative in behaviour. It is also where much of a model's personality, verbosity, and formatting habits come from, which is why two models built on similar foundations can feel very different to talk to.
+
+## Training stage three: learning from preferences
+
+The final stage aligns the model with human preferences. In reinforcement learning from human feedback (RLHF), people rank several candidate responses to the same prompt; a reward model learns to predict those rankings; then the language model is optimized to produce responses the reward model scores highly, with a penalty for drifting too far from the instruction-tuned version. Newer variants skip the separate reward model and optimize directly on preference pairs, but the idea is the same: nudge the distribution toward answers humans judge helpful, honest, and harmless.
+
+This stage has trade-offs. Preference training makes models more helpful and less likely to produce toxic or dangerous output, but it can also make them sycophantic — agreeing with the user too readily — or evasive, refusing borderline requests. The tension is inherent: the model is being optimized for what raters reward, and raters are imperfect proxies for truth.
+
+## Inference: how text is actually generated
+
+At inference time the model produces probabilities, and a decoding strategy turns them into text. Always picking the most probable token (greedy decoding) sounds safe but produces repetitive, degenerate loops. Practical systems sample: **temperature** controls how sharply the distribution is peaked before sampling — low temperature is conservative and factual in tone, high temperature is diverse and risky. **Top-p sampling** restricts choices to the smallest set of tokens covering, say, 95% of the probability mass, adapting the candidate pool to the model's confidence.
+
+Generation is also where the economics live. Each token requires a full pass through the network, and the model must remember keys and values for every previous token — the KV cache — which grows with context length and dominates memory use for long conversations. Techniques like quantization (storing weights in fewer bits) and speculative decoding (drafting several tokens with a small model and verifying them with the large one) exist to make this loop faster and cheaper.
+
+```text
+prompt = "The capital of France is"
+for step in range(max_tokens):
+    probabilities = model(prompt)        # distribution over vocabulary
+    next_token = sample(probabilities, temperature=0.7, top_p=0.95)
+    prompt += next_token
+    if next_token == end_of_turn: break
+```
+
+## Why hallucination is structural
+
+Hallucination — fluent, confident, false statements — follows directly from the objective. The model is trained to produce plausible continuations, not verified ones. When it knows a fact, the true continuation is also the plausible one. When it does not, plausibility still demands an answer, and the model supplies the most likely-sounding one: a citation with a real-sounding journal, a date that fits the pattern, a function name that ought to exist.
+
+Several mitigations help without eliminating the problem. Retrieval-augmented generation grounds answers in documents fetched at query time, so the model summarizes evidence instead of recalling from weights. Tool use lets the model check calculations or query databases. Training with abstention examples teaches it to say "I don't know" more often. But as long as generation is sampling from a learned distribution, some outputs will be wrong in ways that look right, and any serious deployment needs verification where correctness matters.
+
+## How do you evaluate a system with no single right answer?
+
+Evaluation is genuinely hard. Benchmarks of multiple-choice questions, coding tasks with unit tests, and math problems with checkable answers give reproducible scores, but models may have seen similar material in training, and a benchmark measures the benchmark as much as the capability. Human evaluation — people rating responses, or pairwise comparisons aggregated into Elo-style rankings — captures quality better but is slow, expensive, and sensitive to rater taste. The honest summary is that evaluation is a portfolio: automated tests for regression, human judgement for quality, and red-teaming for safety, none sufficient alone.
+
+## Common misconceptions
+
+**"The model understands like a person does."** The mechanism is statistical prediction over learned representations. Whether that amounts to understanding is a philosophical question; what is certain is that the system has no persistent memory between conversations, no senses, and no goals beyond what training and prompting induce.
+
+**"Bigger is always better."** Scale helps predictably on average, but a smaller model trained on better data, or fine-tuned for a specific task, routinely beats a larger general model on that task — at a fraction of the cost.
+
+**"It must have looked that up."** Unless the product explicitly uses retrieval or browsing, the answer came from parameters. Fluency is not evidence of a source.
+
+**"Temperature zero means truth."** Greedy decoding removes sampling randomness; it does not remove errors in the distribution itself.
+
+## Frequently asked questions
+
+**Why do models repeat themselves?** Because once a phrase appears, the distribution often assigns high probability to continuing the pattern, and sampling can fall into a loop. Repetition penalties and better decoding settings counteract this.
+
+**What is a context window, really?** The maximum number of tokens the model can attend to at once, including your prompt and its own output. Exceed it, and the earliest text is dropped or the request is rejected.
+
+**Can a model learn from our conversation?** Within the conversation, yes — everything is in context. Across conversations, the deployed model's weights do not change; any "memory" feature is stored text being re-inserted into future prompts.
+
+**Why does the same question get different answers?** Sampling. Unless temperature is zero and the system is fully deterministic, each generation draws differently from the distribution.
+
+<KeyPoints title="Key points">
+- A large language model repeatedly predicts the next token; fluency, knowledge, and errors all follow from that single objective.
+- Tokenization, embeddings, and attention turn text into geometry and route information between positions.
+- Training proceeds from pre-training on vast text, through instruction tuning, to preference optimization — each stage fixing a different mismatch.
+- Decoding choices like temperature shape output as much as the weights do.
+- Hallucination is structural: the model optimizes plausibility, so verification and retrieval are essential where truth matters.
+</KeyPoints>

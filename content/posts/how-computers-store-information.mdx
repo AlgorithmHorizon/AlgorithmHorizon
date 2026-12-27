@@ -1,0 +1,117 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+Every photograph on your phone, every song you stream, every message you send, and the software reading this sentence to you are all stored the same way: as patterns of two symbols. Not approximately the same way — literally the same way. A computer has no native concept of a letter, a colour, or a musical note. It has switches that are on or off, and everything else is an agreement about what patterns of those switches mean.
+
+That idea — representation by agreement — is the foundation of all computing. It explains why a text file can be tiny while a photo is huge, why 0.1 + 0.2 does not equal 0.3, and why compression works at all. This article builds it from first principles, layer by layer.
+
+![A stream of glowing binary particles flowing into memory blocks and becoming a photo, a sound wave and a document](/images/how-computers-store-information.jpg)
+
+## Why two symbols? The physics of a switch
+
+A bit is the smallest unit of information a computer stores: a single choice between two possibilities, conventionally written 0 and 1. Why two, and not ten, like our decimal digits? The answer is engineering, not mathematics. A transistor — the component that makes up processors and memory — is essentially a switch. It is very easy to build a switch that is reliably "on" or reliably "off," and very hard to build one that holds ten distinct, stable levels in the presence of heat, electrical noise, and manufacturing variation.
+
+With two levels, the gap between them can be enormous relative to the noise. A voltage near zero means 0; a voltage near the supply rail means 1; anything in between is briefly passing through during a switch. This gives digital circuits their famous robustness: a signal can be copied a billion times, through billions of transistors, and come out exactly as it went in, because at every step the hardware only has to answer one question — closer to 0, or closer to 1?
+
+The same logic applies to storage. A bit in RAM is charge held in a tiny capacitor or the state of a flip-flop circuit. A bit on an SSD is electrons trapped in a cell. A bit on a magnetic disk is the direction of a magnetic field. The physical carrier changes; the contract does not. Each location answers a yes-or-no question, and the answer is the bit.
+
+<Callout title="The core idea">
+A computer never stores meaning. It stores patterns, and software agrees on what the patterns mean. The same byte can be a letter, a number, a shade of red, or part of a sound — depending entirely on which agreement you apply when reading it.
+</Callout>
+
+## From bits to bytes: counting with switches
+
+One bit distinguishes two things. Two bits distinguish four: 00, 01, 10, 11. Each added bit doubles the number of patterns, so n bits give 2^n patterns. Eight bits — a byte — give 256 patterns, enough for a useful alphabet or a number from 0 to 255. The byte became the standard unit largely by historical accident hardened into convention, and almost everything since has been built in multiples of it.
+
+Binary counting works exactly like decimal counting, except you run out of digits sooner. In decimal, each position is worth ten times the one to its right. In binary, each position is worth twice the one to its right:
+
+| Binary | Calculation | Decimal |
+| --- | --- | --- |
+| 0000 | 0 | 0 |
+| 0001 | 1 | 1 |
+| 0010 | 2 | 2 |
+| 0101 | 4 + 1 | 5 |
+| 1010 | 8 + 2 | 10 |
+| 1111 | 8 + 4 + 2 + 1 | 15 |
+| 11111111 | 128+64+32+16+8+4+2+1 | 255 |
+
+To store a bigger number, use more bytes. Two bytes hold 0 to 65,535. Four bytes hold 0 to about 4.29 billion. Eight bytes hold up to about 1.8 × 10^19 — more than the number of grains of sand on Earth, in a unit smaller than a grain of sand. This exponential payoff is why binary is so efficient: information capacity grows by doubling, while hardware cost grows by adding one more switch.
+
+Negative numbers need an agreement too. The near-universal choice is two's complement: to negate a number, flip every bit and add one. The elegance is that ordinary binary addition then works unchanged for negative values, so the hardware needs only one adder circuit. In an 8-bit two's complement byte, 00000001 is 1, 11111111 is −1, and adding them gives 00000000 with a carry that is discarded. The range becomes −128 to 127 — one more negative than positive, a small asymmetry that has caused real bugs when programmers forget it.
+
+## Text: numbers that agree to be letters
+
+Text is where the "agreement" idea becomes visible. The computer stores numbers; a character encoding is the table that says which number means which character. ASCII, from the 1960s, assigned 65 to "A", 97 to "a", 48 to "0", and used seven bits for 128 characters — enough for English, punctuation, and control codes, and nothing else.
+
+That was never going to cover the world's writing. Unicode is the modern agreement: it assigns a code point — a number — to every character in essentially every writing system, plus symbols and emoji. The letter A is U+0041, the Bengali letter অ is U+0985, and 😀 is U+1F600. But a code point is still just a number; you also need a rule for turning that number into bytes. That rule is usually UTF-8.
+
+UTF-8 is a small masterpiece of design. Characters from ASCII are stored as the same single byte ASCII would use, so old English text is already valid UTF-8. Other characters take two, three, or four bytes, with the leading bits of the first byte announcing how many bytes follow. The result is compact for Latin text, unambiguous to decode, and self-synchronising: if you land in the middle of a character, the bit patterns tell you so. When you see garbled text like "Ã©" instead of "é", you are watching two agreements collide — UTF-8 bytes being read through a Latin-1 table.
+
+<Callout title="Try it yourself">
+In any programming language, ask for the bytes of a string. In Python, "A".encode() gives one byte, "é".encode() gives two, and "😀".encode() gives four. The character count and the byte count are different questions — a distinction that matters every time software measures, truncates, or transmits text.
+</Callout>
+
+## Images: a grid of numbers
+
+A digital image is a grid of pixels, and each pixel is a small bundle of numbers describing colour. The common agreement is RGB: three bytes per pixel, one each for red, green, and blue intensity, each from 0 to 255. A pixel stored as (255, 128, 0) is a vivid orange. A 4000 × 3000 photograph therefore contains 12 million pixels × 3 bytes = 36 megabytes of raw numbers before any compression.
+
+Two consequences follow. First, resolution is just grid size: more pixels means finer detail and proportionally more data, which is why "megapixels" and file size march together. Second, colour depth is a budget: 256 levels per channel gives about 16.7 million possible colours, which is beyond what the eye can distinguish in most contexts — but in a smooth gradient, like a sunset sky, you can sometimes see the steps between adjacent levels. That visible banding is quantisation: the continuous world forced into a finite set of numbers. Professional workflows use 10, 12, or 16 bits per channel precisely to push those steps below visibility.
+
+## Sound: numbers sampled in time
+
+Sound is a continuous pressure wave; storing it means measuring it repeatedly and writing down the measurements. This is sampling. CD audio samples 44,100 times per second, storing each measurement as a 16-bit number, for two channels. Multiply: 44,100 × 2 bytes × 2 channels ≈ 176 kilobytes per second, or about 10 megabytes per minute — which is why an uncompressed album is hundreds of megabytes.
+
+Two parameters control quality, and each maps to a failure mode. The sample rate limits the highest frequency you can capture: you need at least two samples per cycle, so 44.1 kHz sampling captures up to about 22 kHz, just past the limit of human hearing. Sample too slowly and high frequencies alias — they reappear disguised as false lower frequencies, an artefact no later processing can remove. The bit depth limits dynamic range: 16 bits give 65,536 levels between silence and maximum volume, and the gap between the true wave and the nearest level is quantisation noise, a faint hiss floor. Every extra bit lowers that floor by about 6 decibels.
+
+Notice the pattern across text, images, and sound. In each case a continuous or symbolic thing is converted into integers by a sampling or encoding agreement, and the quality of the result is governed by how many integers you spend and how cleverly you choose them.
+
+## Floating point: numbers with a sliding scale
+
+Integers are exact but limited in range. For scientific quantities — from the mass of an electron to the distance to a galaxy — computers use floating point, which is scientific notation in binary. A 64-bit double spends 1 bit on sign, 11 bits on an exponent, and 52 bits on a fraction. The value is roughly fraction × 2^exponent, giving a range around 10^±308 with about 15–17 significant decimal digits of precision.
+
+The trade-off is that most decimal fractions have no exact binary representation, just as 1/3 has no exact decimal representation. The number 0.1 in binary is an infinitely repeating pattern, so the stored double is the nearest representable value — very close to 0.1, but not equal. Add the approximations for 0.1 and 0.2 and you get a result that prints as 0.30000000000000004. This is not a bug; it is the arithmetic working exactly as specified on numbers that were approximations from the start.
+
+The practical rules follow from the mechanism. Never compare floating-point results for exact equality; compare whether they are close enough. Never store money in floating point; store integer cents, or use a decimal type. And remember that floating-point addition is not associative — (a + b) + c can differ from a + (b + c) — which is why parallel computations that sum in different orders can produce slightly different answers on different machines.
+
+## Compression: removing redundancy, not information
+
+If storage is patterns, compression is the art of describing a pattern more briefly. Lossless compression — ZIP, PNG, FLAC — is fully reversible: the original bytes come back exactly. It works by exploiting redundancy. A text file uses "the" thousands of times; a dictionary coder like DEFLATE replaces repeated sequences with short references to earlier occurrences. A photograph of a blue sky has thousands of identical neighbouring pixels; run-length and prediction schemes store the pattern, not every pixel. The theoretical floor is set by entropy: data that is truly random cannot be compressed at all, which is why compressing an already-compressed file gains nothing, and why encrypted data — designed to look random — is incompressible.
+
+Lossy compression — JPEG, MP3, H.264 — takes the other bargain: discard information humans are unlikely to miss, permanently. JPEG transforms blocks of pixels into frequency components and throws away the finest detail, which the eye is least sensitive to. MP3 and AAC model the ear's masking behaviour, dropping sounds that louder nearby sounds would hide anyway. The gains are enormous — a photo shrinks from 36 MB to a few hundred kilobytes — but the loss is one-way. Re-saving a JPEG repeatedly degrades it a little more each time, because each save re-applies the discard step to an already-discarded image.
+
+<Callout title="A useful mental test" tone="orange">
+Before compressing anything, ask: is this data redundant, or is it merely large? Redundant data compresses. Random-looking data — encrypted, already compressed, or genuinely noisy — does not, and no tool can change that. It is a mathematical limit, not a software limitation.
+</Callout>
+
+## Error correction: when bits flip anyway
+
+Switches are reliable, not perfect. Cosmic rays flip bits in RAM. Flash cells wear out. Radio links fade. A storage system that assumed perfection would silently corrupt data, so real systems spend some bits on checking others.
+
+The simplest scheme is a parity bit: add one bit so the total count of 1s is always even. A single flipped bit breaks the parity and is detected — though not located. Checksums and hashes generalise this: store a fingerprint of the data alongside it, recompute on read, and any mismatch proves corruption. That is how downloads verify integrity and how filesystems like ZFS detect silent disk decay.
+
+Error-correcting codes go further and repair damage. Hamming codes, Reed–Solomon codes (used in QR codes, CDs, and deep-space communication), and the ECC memory in servers add structured redundancy so that a limited number of flipped bits can be located and fixed without asking for a retransmission. A QR code with a logo stamped over its centre still scans because up to about 30 percent of its data can be reconstructed from the redundancy. The trade-off is always the same: capacity and speed exchanged for resilience, tuned to how hostile the medium is.
+
+## Common misconceptions
+
+**"A deleted file is gone."** Usually only the directory entry is removed; the bytes remain until overwritten. That is why recovery tools work, and why secure deletion requires overwriting or cryptographic erasure.
+
+**"More bits always means better quality."** Beyond the limits of the sensor, the ear, or the eye, extra bits store noise more precisely. A 24-bit recording of a hissy microphone is a very accurate recording of hiss.
+
+**"The file extension defines the content."** The extension is a hint for the operating system. The bytes are the truth, which is why renaming a PNG to .jpg does not convert it — and why well-built software checks the file's internal signature.
+
+**"Cloud storage means my data is somewhere abstract."** It is bits on physical disks in physical buildings, replicated by error-correcting agreements. The abstraction is real; the physics underneath it never went away.
+
+## Why this matters beyond trivia
+
+Every layer of modern computing is this same trick repeated. A network packet is bytes with an agreed header. A database row is bytes with an agreed schema. A machine-learning model is, at bottom, a few billion floating-point numbers — weights — whose pattern encodes behaviour nobody explicitly wrote. When something goes wrong at any layer, the debugging question is almost always: which agreement was broken, and where did the pattern stop meaning what we thought it meant?
+
+It also makes you a better judge of claims: "lossless" has a precise meaning, and any promise to compress arbitrary data by a fixed ratio is a promise to break mathematics.
+
+<KeyPoints title="Key points">
+- A bit is one reliable yes/no switch; n bits give 2^n patterns, and bytes are the standard bundle of eight.
+- Computers store patterns, not meaning. Encodings — ASCII, UTF-8, RGB, PCM audio, IEEE 754 — are the agreements that give patterns meaning.
+- Text, images, and sound all become integers; quality is governed by how many numbers you spend and how well you choose them.
+- Floating point trades exactness for range, which is why 0.1 + 0.2 is not exactly 0.3 and money belongs in integers.
+- Lossless compression removes redundancy; lossy compression removes information you hopefully will not miss. Random data compresses not at all.
+- Parity, checksums, and error-correcting codes spend extra bits to detect and repair the flips that physics guarantees will happen.
+</KeyPoints>
