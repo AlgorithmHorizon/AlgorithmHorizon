@@ -22,7 +22,7 @@ export default function Page() {
       <h2 className="article-h2">Examples and benchmarks</h2>
       <p>Code examples are simplified for teaching. Performance figures, where given, illustrate orders of magnitude under stated conditions; your hardware, data and workload will differ. Always measure your own system.</p>
       <h2 className="article-h2">External links</h2>
-      <p>Links to external tools and references, including <a className="article-link" href="https://meridianparagon.com" target="_blank" rel="noopener noreferrer">MeridianParagon</a>, are provided for convenience. We do not control those sites and their inclusion is not a guarantee of any outcome.</p>
+      <p>Links to external tools and references, including <a className="article-link" href="https://meridianparagon.com" target="_blank" rel="noopener">MeridianParagon</a>, are provided for convenience. We do not control those sites and their inclusion is not a guarantee of any outcome.</p>
       <h2 className="article-h2">Corrections</h2>
       <p>If you find an error, we want to fix it. See the <Link className="article-link" href="/contact/">contact page</Link> for how to report one.</p>
     </div></div>
