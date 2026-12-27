@@ -1,0 +1,144 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+Type a question into a search box and an answer appears in a fraction of a second. That speed creates a comforting illusion: somewhere, a machine has just read the entire web on your behalf. Nothing of the sort happened. The web contains hundreds of billions of pages, and no system could read them between your keystroke and the results page. What actually happened is the opposite. The reading was done months, weeks, or minutes earlier, continuously, by an enormous distributed system whose whole job is to prepare for questions nobody has asked yet. When you search, you are not searching the web. You are searching an index of the web.
+
+Understanding that index — how pages are discovered, fetched, rendered, parsed, deduplicated, broken into terms, stored, ranked, and finally retrieved — is one of the best ways to understand modern distributed systems, information retrieval, and the practical craft of building websites that machines can understand. This article walks through the full pipeline, from a crawler following its first link to the ranking signals that decide which ten results you see, and ends with what all of it means for anyone publishing on the web.
+
+![A web crawler following glowing links between pages and feeding them into a vast indexed library of documents](/images/how-search-engines-index-the-web.jpg)
+
+## The three jobs: crawl, index, serve
+
+Every large search engine is really three systems wearing one name. The **crawler** discovers and fetches pages. The **indexer** processes those pages and builds data structures optimised for lookup. The **serving system** answers queries against those structures, ranking candidate documents in milliseconds. The three run on different timescales. Crawling is a continuous background process measured in pages per second. Indexing happens in pipelines that may batch and merge data over minutes to days. Serving is latency-critical: a slow answer is a wrong answer, because users abandon slow results pages.
+
+Keeping the three separate matters because they fail in different ways. A page can be crawled but not indexed, if the engine judges it a duplicate or low quality. It can be indexed but never rank, if stronger pages answer the same query. And it can rank for one phrasing of a question and be invisible for another, because ranking is computed per query, not stored as a single score per page. Much confusion about search comes from treating these as one event called "being on Google." They are three gates, and a page must pass all of them.
+
+## Discovery: seeds, links, and sitemaps
+
+A crawler cannot fetch a page it does not know exists. Discovery starts from **seed URLs**: well-known homepages, directories, and pages submitted by site owners. From each fetched page, the crawler extracts outgoing links and adds new URLs to a frontier — the queue of pages waiting to be fetched. The web is, in this sense, self-describing. Links are both the roads and the map.
+
+Because link-following alone would miss orphan pages and new content, site owners can help. An **XML sitemap** is a file listing the URLs a site wants crawled, optionally with last-modified dates. It is a hint, not a command: engines use it to prioritise discovery, then verify everything themselves. A `robots.txt` file works in the opposite direction. Placed at the root of a domain, it tells crawlers which paths they should not fetch. Two subtleties are widely misunderstood. First, robots.txt is a politeness convention, not a security mechanism; it hides nothing from anyone who ignores it, and listing a secret path there advertises it. Second, blocking a URL in robots.txt does not remove it from the index. If other pages link to it, the engine may still list the URL with no description, because it knows the page exists even though it never fetched the content. Removal requires a noindex directive, which the crawler can only see if it is allowed to fetch the page.
+
+## Crawling politely at planetary scale
+
+Fetching billions of pages without knocking over the servers that host them is an exercise in restraint. Crawlers identify themselves with a user-agent string, respect robots.txt, and limit how many simultaneous connections they open to a single host. They back off when a server returns errors or slows down, because a crawler that overloads a small site is both rude and counterproductive: the pages it wants disappear behind timeouts.
+
+<Callout title="Crawl budget is a real constraint">
+Every site gets a finite share of crawler attention. Wasting it on infinite calendar pages, faceted-navigation duplicates, and parameterised URL explosions means the pages you actually care about get visited less often. Clean URL architecture is not tidiness; it is how you spend a scarce resource well.
+</Callout>
+
+## Rendering: the web is a program now
+
+Early crawlers read HTML and were done. The modern web assembles much of its content with JavaScript, so a page's initial HTML may be little more than a shell that fills in after scripts run. Search engines responded by adding a **rendering stage**: pages are loaded in a headless browser engine, scripts execute, network requests complete, and the resulting document — what a user would actually see — is what gets indexed.
+
+## Parsing, canonicalisation, and deduplication
+
+A fetched page is not yet a document. The indexer parses the HTML, extracts the main text, title, headings, metadata, links, and structured data, and discards navigation boilerplate, cookie banners, and other repeated furniture. It notes the language, the publication and modification dates when available, and signals about the page's topic.
+
+Then comes one of the least visible and most important steps: deciding which URL represents the content. The same article often lives at many addresses — with and without a trailing slash, with tracking parameters, on a mobile subdomain, in a print view, syndicated to other sites. Indexing all of them would waste space and split ranking signals. So engines **canonicalise**: they cluster near-duplicate URLs and choose one representative. Site owners can nominate their preferred version with a canonical link element, and engines usually honour it when it is consistent with other signals, but the final choice belongs to the engine. When a site sends contradictory signals — canonical tags pointing one way, internal links and sitemaps pointing another — the engine picks for itself, and the result is rarely what the site wanted.
+
+## The inverted index: turning documents into a dictionary
+
+The data structure at the heart of search is the **inverted index**, and its name describes the inversion. A book's table of contents maps chapters to pages. An index at the back of the book maps terms to the pages where they appear. A search engine builds the back-of-the-book index for the entire web: for every term, a list of the documents containing it, usually with positions, frequencies, and field information such as whether the term appeared in the title or a heading.
+
+Building it starts with **tokenisation**: splitting text into terms. This sounds trivial until you meet real language. Hyphenated words, apostrophes, numbers, URLs, and code all need rules. Text is normalised — lowercased, accents folded — and in many languages words are reduced to stems so that "running" and "runs" can match. Languages without spaces between words, such as Chinese and Japanese, need segmentation models. Every choice here trades precision against recall: aggressive stemming finds more documents but also more irrelevant ones.
+
+The resulting structure is what makes search fast. To find pages containing two words, the engine does not scan documents; it intersects two posting lists, the sorted lists of document identifiers for each term. Sorted lists can be intersected efficiently, skipping ahead through ranges that cannot match. Positions stored in the index allow phrase queries and proximity scoring: a page where your words appear adjacent in the title is probably more relevant than one where they are scattered across ten thousand words. Compression matters enormously, because posting lists for common terms run to billions of entries, and clever encodings store the gaps between document identifiers in as few bits as possible.
+
+A miniature version of the idea fits in a few lines of code:
+
+```python
+from collections import defaultdict
+
+def build_index(documents):
+    index = defaultdict(list)
+    for doc_id, text in documents.items():
+        seen = set()
+        for position, term in enumerate(text.lower().split()):
+            if term not in seen:
+                index[term].append(doc_id)
+                seen.add(term)
+    return index
+
+index = build_index({
+    1: "the crawler fetches pages",
+    2: "the index stores pages by term",
+    3: "ranking orders the pages",
+})
+
+def search(*terms):
+    result = None
+    for term in terms:
+        postings = set(index.get(term, []))
+        result = postings if result is None else result & postings
+    return sorted(result or [])
+
+print(search("pages"))          # [1, 2, 3]
+print(search("pages", "index")) # [2]
+```
+
+## Ranking: relevance is only the beginning
+
+Before ranking, query processing corrects spelling, expands synonyms, and recognises entities, so the engine searches for what you meant. Retrieval then produces candidates; ranking decides the order, and order is everything, because users overwhelmingly click the first few results. Ranking combines hundreds of signals, but they fall into families worth understanding.
+
+**Text relevance** asks how well the document matches the query terms. The classic framework is TF-IDF: a term matters more when it appears often in this document (term frequency) but rarely across the whole collection (inverse document frequency). A page mentioning "photosynthesis" twelve times is probably about photosynthesis; a page mentioning "the" twelve times tells you nothing. Modern engines mostly use BM25, a refinement that saturates term frequency — the twentieth mention adds far less than the second — and normalises for document length, so long pages do not win merely by containing more words.
+
+**Authority** asks whether the page deserves trust. The founding insight of modern search was PageRank: a link from page A to page B is a vote, and votes from pages that themselves received many votes count for more. Computed over the whole link graph, this turns the web's collective linking behaviour into a reputation score. Contemporary systems use far richer link analysis alongside signals about the site, the author, and the page's history, but the intuition survives: independent endorsements, hard to fake at scale, indicate quality.
+
+**Freshness** matters when the query implies recency. For a breaking news event or a software release, yesterday's page beats a more authoritative page from five years ago; for a question about ancient history, freshness is nearly irrelevant. Engines infer this intent from the query and from how quickly results for similar queries change.
+
+| Signal family | Question it answers | Example |
+|---|---|---|
+| Text relevance | Does this page match the words? | BM25 score, title match, term proximity |
+| Authority | Should this page be trusted? | Quality and quantity of inbound links |
+| Freshness | Is this page current enough? | Publication date, update history |
+| Intent fit | Does it satisfy the goal? | Guide vs product page vs homepage |
+| Usability | Can people actually use it? | Mobile layout, load speed, intrusive ads |
+| Quality systems | Is it spam or manipulation? | Thin content, cloaking, link schemes |
+
+## Spam, quality, and the adversarial web
+
+Any ranking system that decides who gets traffic becomes a target. The history of search is partly an arms race: keyword stuffing, hidden text, doorway pages, link farms, cloaking — showing crawlers different content from users — and now mass-produced generated content designed to occupy results rather than answer questions. Engines counter with quality systems that demote manipulative patterns, manual actions for egregious cases, and a steady shift toward signals that are expensive to fake: genuine reputation, demonstrable expertise, satisfied users over time.
+
+<Callout tone="orange" title="The durable strategy is boring">
+Tricks that exploit a specific ranking quirk work until they do not, and the correction is usually a cliff, not a slope. The sites that survive every algorithm update share unglamorous traits: they answer real questions well, load fast, link honestly, and are maintained by people who would be embarrassed to publish junk. Optimise for the reader and you are optimising for every future version of the algorithm.
+</Callout>
+
+## What this means if you publish
+
+## Common mistakes
+
+- **Treating robots.txt as privacy or removal.** It neither hides content nor removes URLs from the index. Use authentication for privacy and noindex for removal.
+- **Blocking crawlers from assets the page needs.** If rendering cannot load your scripts and styles, the engine sees a broken page and judges it accordingly.
+- **Contradictory canonical signals.** Sitemaps, internal links, and canonical tags pointing at different versions force the engine to guess, and it will not always guess your way.
+- **Hiding core content behind JavaScript.** Content that appears only after complex client-side rendering may be indexed late, partially, or by smaller engines not at all.
+- **Keyword stuffing and near-duplicate pages.** Repetition does not raise relevance under BM25-style saturation, and thin duplicates are filtered at indexing time.
+- **Chasing ranking tricks.** Manipulative link schemes and cloaking risk demotion or removal, and the traffic they bring disappears with the next quality update.
+- **Ignoring crawl budget on large sites.** Infinite URL spaces starve the pages that matter of crawler attention.
+
+## Frequently asked questions
+
+**How long does it take for a new page to appear in search?**
+Anywhere from minutes to weeks. Discovery depends on links, sitemaps, and how often the engine revisits your site; indexing and ranking take additional time. Established, frequently updated sites are revisited far more often than new or rarely changed ones.
+
+**Does submitting a sitemap guarantee indexing?**
+No. A sitemap improves discovery and communicates which URLs you consider important, but the engine still evaluates each page and may decline to index duplicates or low-quality content.
+
+**Why does the same search show different results to different people?**
+Location, language, device, and history all inform intent interpretation, and engines continuously test ranking variations. Personalisation is usually modest for informational queries and stronger for local or navigational ones.
+
+**Is PageRank still used?**
+The original algorithm has been superseded by far more elaborate link and quality analysis, but the core idea — that independent links act as endorsements weighted by the endorser's own reputation — remains foundational.
+
+**Can I rank without any backlinks?**
+For obscure, specific queries, yes: strong relevance and a well-structured page can rank with few links. For competitive queries, authority signals matter, and links from relevant, trusted sites remain the clearest evidence of it.
+
+<KeyPoints>
+- Search answers queries from a pre-built index, not by reading the live web.
+- Crawling, indexing, and ranking are three separate gates; a page must pass all of them.
+- Discovery runs on links, seeds, and sitemaps; robots.txt controls fetching, not indexing or privacy.
+- Rendering, canonicalisation, and deduplication decide what the document is and which URL represents it.
+- The inverted index maps terms to documents, turning search into fast set operations over posting lists.
+- Ranking blends text relevance such as BM25, link-based authority, freshness, intent, and quality systems.
+- The sustainable publishing strategy is crawlable structure, honest canonicals, fast usable pages, and content worth citing.
+</KeyPoints>

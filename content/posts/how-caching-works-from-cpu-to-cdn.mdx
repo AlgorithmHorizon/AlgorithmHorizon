@@ -1,0 +1,145 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+There is a famous joke in computer science that the two hard problems are cache invalidation, naming things, and off-by-one errors. The joke survives because the first item is genuinely hard. Caching is everywhere: inside your processor, in your browser, in the memory of your application servers, and at the edges of global content delivery networks. Every layer exists for the same reason — the fastest place to get data is from somewhere you have already put it — and struggles with the same consequence: the copy you kept may no longer match the truth. This article follows caching from the silicon to the planet-scale network and ends with the practical question: how stale can your data afford to be?
+
+![Layered diagram showing data flowing from a CPU core through cache levels and a server to a global content delivery network](/images/how-caching-works-from-cpu-to-cdn.jpg)
+
+## Why caching works at all: locality
+
+Caching would be useless if programs accessed data uniformly at random. They do not. Real workloads obey two patterns collectively called **locality of reference**. *Temporal locality* means that data used recently is likely to be used again soon: a loop counter, a session record, the homepage of a news site during a breaking story. *Spatial locality* means that data near recently used data is likely to be used next: the next element of an array, the next page of a file, the images referenced by a web page you just loaded.
+
+Because of locality, a small, fast store holding a well-chosen subset of a large, slow store can serve the overwhelming majority of requests. This is the entire bet behind every cache. When the bet pays off, the request is a **hit**; when the data is not there and must be fetched from the slower level, it is a **miss**. The art of caching is choosing what to keep, how long to keep it, and what to throw away when space runs out — because space always runs out.
+
+## The hardware hierarchy: L1, L2, L3, RAM, disk
+
+Modern processors are astonishingly fast compared with main memory. A CPU core can execute several instructions per nanosecond, while a trip to DRAM takes on the order of a hundred nanoseconds. Without caches, the processor would spend most of its life waiting. So hardware designers built a hierarchy of progressively larger, slower memories between the core and RAM:
+
+| Level | Typical size | Typical latency | Notes |
+| --- | --- | --- | --- |
+| L1 cache | 32–64 KB per core | ~1 ns | Split into instruction and data caches |
+| L2 cache | 256 KB – 2 MB per core | ~4 ns | Private to each core |
+| L3 cache | 8–64 MB shared | ~12–20 ns | Shared across cores |
+| Main memory (RAM) | 8–512 GB | ~80–100 ns | Volatile, byte-addressable |
+| NVMe SSD | 0.5–8 TB | ~50–100 µs | Persistent storage |
+| Spinning disk / remote fetch | TBs | milliseconds and up | Network adds tens of ms |
+
+Data moves between these levels in fixed-size chunks called **cache lines**, typically 64 bytes. When the CPU needs one byte, it fetches the whole line, betting on spatial locality that neighbours will be needed too. This is why iterating an array sequentially is fast and chasing pointers through a linked list is slow: the array walk triggers one miss per 64 bytes, while pointer chasing can miss on every single element.
+
+The same logic reappears in software: the operating system's page cache, a database's buffer pool, rendered pages held in application memory. At every level the trade is identical — spend scarce fast storage to avoid expensive slow fetches.
+
+<Callout title="Every layer is a cache for the layer below">
+L1 caches L2, L2 caches L3, RAM caches disk, a CDN edge caches the origin server, and your browser caches the CDN. Once you see the pattern, the design questions repeat too: what to store, when it expires, and how you know it is still valid.
+</Callout>
+
+## Eviction: deciding what to forget
+
+A cache is smaller than the data it fronts, so admitting a new entry eventually means evicting an old one. The eviction policy is a prediction algorithm: which entry is least likely to be needed again?
+
+- **LRU (least recently used)** evicts the entry untouched for the longest time. It exploits temporal locality and is the default choice in most systems, often approximated cheaply rather than tracked exactly.
+- **LFU (least frequently used)** evicts the entry accessed fewest times, which protects perennially popular items but can cling to items that were popular once and never will be again unless counts decay over time.
+- **FIFO and random** eviction are simple and sometimes surprisingly competitive when recency carries little signal.
+- Modern policies such as TinyLFU, used by the Caffeine cache library, combine frequency sketches with admission control: a new entry is only admitted if it looks more valuable than the victim it would displace. This guards against one-hit wonders polluting the cache.
+
+
+## The browser cache and HTTP caching
+
+When you revisit a website, your browser would rather not download everything again. HTTP gives servers a precise vocabulary for controlling this. The most important header is `Cache-Control`, which can declare a response fresh for a given number of seconds:
+
+```http
+HTTP/1.1 200 OK
+Cache-Control: public, max-age=86400, stale-while-revalidate=3600
+ETag: "v3-9f2c1a"
+Content-Type: text/css
+```
+
+Here `max-age=86400` tells caches the response is fresh for a day. `public` permits shared caches (such as a CDN) to store it, while `private` would restrict storage to the end user's browser — an essential distinction for anything personalised. `no-store` forbids caching entirely and is the right choice for sensitive responses; `no-cache`, confusingly, means "store it, but revalidate before using it."
+
+Once a response goes stale, the browser can **revalidate** by sending its stored `ETag` in an `If-None-Match` header. If unchanged, the server replies `304 Not Modified` with no body and the cached copy is fresh again — a round trip spent to save re-downloading the full response.
+
+Two directives soften the freshness cliff. `stale-while-revalidate` serves a slightly stale copy immediately while refreshing in the background. `stale-if-error` permits serving stale content when the origin is failing, turning a hard outage into slightly old pages. Both embody the philosophy: a slightly stale answer now often beats a perfect answer later.
+
+## Application caches: Redis and Memcached
+
+Between the web server and the database sits another classic layer: an in-memory key-value store such as Redis or Memcached. The pattern is usually **cache-aside** (also called lazy loading). The application checks the cache first; on a miss it queries the database, stores the result in the cache with an expiry, and returns it:
+
+```python
+def get_user(user_id):
+    cached = redis.get(f"user:{user_id}")
+    if cached is not None:
+        return json.loads(cached)
+    user = db.query_user(user_id)
+    redis.set(f"user:{user_id}", json.dumps(user), ex=300)
+    return user
+```
+
+The five-minute expiry (`ex=300`) is a staleness budget: the application accepts that profile changes may take up to five minutes to appear, in exchange for shielding the database from repeated reads. Other strategies shift the responsibility. With **write-through**, every write updates the cache and the database together, keeping the cache warm and current at the cost of slower writes. With **write-back** (write-behind), writes land in the cache first and are flushed to the database asynchronously, which is fast but risks data loss if the cache dies before flushing. **Read-through** and **write-around** variants move the loading logic into the cache itself or bypass the cache on writes so that rarely re-read data does not pollute it.
+
+Memcached is a deliberately simple pure cache: it evicts under memory pressure and forgets everything on restart. Redis adds richer data structures, optional persistence, and replication — power that tempts teams into treating it as a database, with durability expectations it does not guarantee by default.
+
+<Callout tone="orange" title="A cache is not a source of truth">
+Design as if the cache can be emptied at any moment — because it can, through a restart, an eviction storm, or a failover. If losing the cache loses data or takes the site down, it has quietly become part of your storage layer and must be engineered like one.
+</Callout>
+
+## CDNs: caching at planetary scale
+
+A content delivery network pushes the same idea to geography. Instead of one origin server answering the world, a CDN operates hundreds of **edge** locations; a user in São Paulo is served from a nearby edge rather than a data centre in Virginia. Static assets — images, scripts, stylesheets, video segments — are cached at the edge under the HTTP rules described above, and cache keys typically include the URL plus selected headers or cookies that change the response.
+
+The cache key defines correctness. If a page varies by language but the key ignores the language header, the first visitor's language is served to everyone; if the key includes a per-user cookie, the hit ratio collapses. Varying on exactly what changes the bytes — nothing more — is most of CDN engineering. Modern CDNs also cache dynamic content with short TTLs and collapse simultaneous requests for the same uncached object into one origin fetch.
+
+## The stampede problem
+
+When a popular entry expires at a busy moment, hundreds of requests miss simultaneously and rush the database to regenerate the same value — a **cache stampede**. Standard defences:
+
+- **Locking / request coalescing:** the first request to miss takes a lock and regenerates the value while others wait briefly or serve the stale copy.
+- **Early refresh:** entries are refreshed probabilistically before they expire, with probability rising as expiry approaches, so regeneration happens during normal traffic rather than in a cliff.
+- **Stale-while-revalidate:** as in HTTP, serve the stale value while one background refresh proceeds.
+- **TTL jitter:** adding randomness to expiries so that entries created together do not all expire together.
+
+
+## Invalidation and the staleness budget
+
+Every cached copy is a promise that the world has not changed. There are only three ways to keep that promise honest. **Expiration** (TTL) bounds staleness by time: simple, robust, and wrong for exactly the TTL duration. **Explicit invalidation** deletes or updates entries when the underlying data changes: precise when it works, but every writer must know every cache that might hold a copy, and missed paths leave ghosts. **Validation** checks freshness on use, like HTTP revalidation: accurate, but it spends a round trip to save a download.
+
+Real systems layer all three: a product page in a CDN with a one-hour TTL, purged explicitly when the price changes, carrying an ETag for cheap revalidation. The question is never "cache or no cache" but "what is our staleness budget for this data?" Prices and permissions have tiny budgets; blog posts and profile photos tolerate minutes or hours. Writing the budget down per data type prevents serving dangerously old data — and caching so timidly the cache does nothing.
+
+Many independent caches — browser, CDN edge, application, buffer pool — compose into something eventually consistent at best, where different users legitimately see different versions for a while. If your product cannot tolerate that, do not cache that data; route reads to the source of truth.
+
+## Measuring whether it works
+
+A cache you do not measure is a superstition. Track the **hit ratio**, but also **byte hit ratio** — 95 percent on tiny objects may matter less than 60 percent on huge ones. Watch hit and miss latency separately, since the miss path defines your tail; monitor eviction rate and, above all, origin load, since protecting the origin is usually the point.
+
+Finally, test the cold start: deployments and failovers empty caches, and the resulting miss storm is a load test production traffic will perform for you if you do not. Caching is a disciplined way of being slightly out of date in exchange for being much faster and cheaper — exploit locality, choose what to keep, decide how stale is acceptable, and measure whether the bet pays off.
+
+## Common mistakes
+
+- **Caching personalised responses in shared caches.** Marking account pages `public`, or forgetting that a CDN caches by URL alone, can serve one user's data to another. Default to `private` or `no-store` for anything user-specific.
+- **Setting TTLs by vibes.** A TTL is a staleness budget. Choose it from how wrong the data may be and for how long, not from a round number that felt safe.
+- **No stampede protection on hot keys.** The most popular entry expiring should not be an outage. Coalesce regeneration or serve stale while refreshing.
+- **Treating Redis as the database.** If the cache holds the only copy, it is storage now, with storage-grade durability requirements.
+- **Cache keys that vary on the wrong things.** Including session cookies destroys hit ratio; ignoring language or device headers serves wrong content. Vary on exactly what changes the bytes.
+- **Never testing a cold cache.** If the origin cannot survive a flush, the cache is a single point of failure wearing a performance costume.
+
+## Frequently asked questions
+
+**What is a good cache hit ratio?**
+It depends on the layer and the workload. CPU L1 caches hit well above 95 percent. A CDN serving static assets should reach the high nineties. An application cache in front of a database might be healthy at 80 to 90 percent. The more useful question is whether the remaining misses overload the layer below.
+
+**Should I use Redis or Memcached?**
+Choose Memcached for a simple, fast, purely disposable cache. Choose Redis when you need data structures beyond strings, pub/sub, or optional persistence — and be deliberate about whether it is a cache or a store, because the operational expectations differ.
+
+**How do I invalidate a CDN cache when content changes?**
+Use explicit purge APIs for important changes, versioned URLs (such as content-hashed filenames) for static assets so new versions get new URLs, and TTLs as the backstop for everything you forget. Versioned URLs are the most reliable because they never require invalidation at all.
+
+**Why is my cache hit ratio low even with long TTLs?**
+Usually the cache key fragments entries — tracking parameters in URLs, per-user cookies, or many header variants — or the working set is larger than the cache, causing constant eviction. Inspect the most common keys and the eviction rate before lengthening TTLs.
+
+<KeyPoints>
+- Caching works because of locality: recently used and nearby data are likely to be needed again.
+- The hierarchy repeats at every scale — L1/L2/L3, RAM, disk, application cache, CDN edge, browser.
+- Eviction policies such as LRU and LFU are predictions about future use; measure them against your workload.
+- HTTP caching combines freshness lifetimes, ETag revalidation, and stale-serving directives to balance speed and correctness.
+- Cache-aside, write-through, and write-back trade write speed, freshness, and durability differently.
+- Stampedes, cold starts, and wrong cache keys are the failure modes that hurt in production.
+- Every cache needs an explicit staleness budget and metrics: hit ratio, byte hit ratio, evictions, and origin load.
+</KeyPoints>
