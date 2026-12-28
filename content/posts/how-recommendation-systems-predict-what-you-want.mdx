@@ -1,0 +1,138 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+Open a streaming service on a Friday evening and the first row is rarely random. It knows you finished a slow-burning crime series last week, skipped three comedies after ten minutes, and tend to watch documentaries on Sunday mornings. A music app queues a song you have never heard by an artist you have never searched for, and somehow it fits. An online shop suggests the exact accessory you were about to look up. None of this is mind reading. It is prediction, built from patterns in behaviour — yours and, crucially, the behaviour of millions of other people whose choices resemble yours.
+
+Recommendation systems do not understand taste the way a friend does. They estimate, for every item you might be shown, the probability that you will click, watch, buy, save, or return tomorrow, then rank items by that estimate under constraints of time, variety, and business rules. This article explains how that estimate is produced: signals, collaborative and content-based methods, matrix factorisation and embeddings, the two-stage architecture, cold start, exploration, feedback loops, evaluation, and privacy.
+
+![A viewer surrounded by films, music and products connected by a neural network that ranks a personalised feed](/images/how-recommendation-systems-predict-what-you-want.jpg)
+
+## The raw material: explicit and implicit signals
+
+**Explicit signals** are deliberate statements: star ratings, thumbs up or down, reviews, wishlists, artists you follow. They are clean but rare — most people rate almost nothing, and those who do are not representative, since delighted and furious users speak up while satisfied users move on.
+
+**Implicit signals** are behaviour observed in passing: clicks, watch time, completion, skips, replays, purchases, returns. They are abundant and continuously refreshed, so modern systems lean on them heavily, but they are ambiguous. A click can mean interest or a misleading thumbnail; a purchase can be a gift for someone with opposite taste. Good systems treat them as weighted evidence, not ground truth: finishing a two-hour film counts far more than clicking its poster, skipping a song after five seconds counts against it, and a return erases much of a purchase's credit.
+
+Context matters too. The same person wants different things on a phone during a commute, on a television with family, and late at night alone, so device, time, session history, and what was just consumed all shape the prediction.
+
+## Two classic ideas: collaborative and content-based filtering
+
+The oldest and still most powerful idea is **collaborative filtering**: people who agreed in the past will probably agree in the future. If viewers who loved the same obscure films as you also loved one you have not seen, it is a strong candidate — even if nobody can articulate why. It needs no understanding of the items themselves, only the geometry of human agreement. Its weakness is blindness to brand-new items, and a tendency to trap users in narrow neighbourhoods of taste.
+
+**Content-based filtering** takes the opposite route. It describes items by attributes — genre, cast, tempo, price band, topics — and you by the attributes of things you have liked, then matches the two. It handles new items gracefully, because a new film arrives with metadata on day one, and its suggestions are easy to explain. Its weakness is over-specialisation: matching attributes alone shows you the same kind of thing forever and never makes collaborative filtering's surprising leap. Production systems therefore blend both, with popularity, freshness, and business constraints.
+
+| Approach | Learns from | Strength | Weakness |
+|---|---|---|---|
+| Collaborative filtering | Patterns across many users | Discovers surprising, cross-genre taste | Blind to new items and new users |
+| Content-based filtering | Item attributes and your history | Works for new items, explainable | Narrow, repetitive suggestions |
+| Popularity | Aggregate engagement | Reliable fallback, no personal data | Ignores individual taste |
+| Hybrid | All of the above, blended | Covers each method's failure mode | More complexity to tune and debug |
+
+## Matrix factorisation and embeddings: taste as geometry
+
+Picture a giant matrix: one row per user, one column per item, entries where interactions happened. A streaming service might have a hundred million rows and a million columns, yet each user has touched a vanishing fraction of the catalogue, so the matrix is almost entirely empty. The task is to predict the missing entries well enough to rank them.
+
+**Matrix factorisation** assumes taste is driven by a modest number of underlying factors. Each user and each item gets a vector of numbers — say 64 or 256 — called an **embedding**. Predicted affinity is the dot product of the two vectors. Training adjusts every vector by gradient descent over observed interactions so dot products match reality: high where users engaged, low where they skipped. Nobody labels the factors; one dimension may separate slow, atmospheric works from fast, plot-driven ones, another may capture era or language. Meaning emerges from the data — the elegance and the opacity of the method.
+
+Once users and items share a vector space, recommendation becomes geometry: items near your vector are natural candidates, and approximate nearest-neighbour search finds them among millions in milliseconds. Modern systems extend this with neural networks — two-tower models embed user and item separately so matching pairs land close together, and sequence models read the order of your recent behaviour, because last night often predicts tonight better than your all-time average.
+
+A simplified sketch of training factorisation looks like this:
+
+```python
+import numpy as np
+
+# users x factors and items x factors, started small and random
+user_factors = np.random.normal(scale=0.1, size=(num_users, 64))
+item_factors = np.random.normal(scale=0.1, size=(num_items, 64))
+
+for epoch in range(epochs):
+    for user, item, rating in interactions:
+        prediction = np.dot(user_factors[user], item_factors[item])
+        error = rating - prediction
+        # nudge both vectors so the dot product moves toward the truth
+        user_factors[user] += lr * (error * item_factors[item]
+                                    - reg * user_factors[user])
+        item_factors[item] += lr * (error * user_factors[user]
+                                    - reg * item_factors[item])
+
+# score every item for one user with a single matrix multiply
+scores = item_factors @ user_factors[target_user]
+top_items = np.argsort(scores)[-20:][::-1]
+```
+
+Real systems add bias terms, confidence weights, and training over billions of interactions, but the core is exactly this: learn vectors whose geometry encodes agreement.
+
+## Candidate generation and ranking: the two-stage architecture
+
+Scoring millions of items with a rich model, for every user, before a page loads is impossible, so production systems split the work into two stages: breadth first, then precision.
+
+**Candidate generation** narrows millions of items to a few hundred plausible ones, cheaply. Several retrievers run in parallel — nearest neighbours of your embedding, items similar to ones you just enjoyed, regional popularity, fresh releases, content-based matches — and their output is merged. Together they aim for recall: the items you would truly love must survive this cut, because nothing downstream can resurrect a discarded item.
+
+**Ranking** then scores those candidates with an expensive, feature-rich model considering hundreds of signals: your history with this creator, recency, price, predicted watch time, and the probabilities of a click, a purchase, and still being subscribed next month. The final score combines several predicted outcomes, because a click leading to instant regret is worth less than a slower, satisfying choice. Diversity and business rules apply here too: no twelve near-identical items in a row, respect age ratings and regional rights, cap repeats of ignored items.
+
+<Callout title="Recall first, precision second">
+Candidate generation decides what the system is capable of recommending; ranking decides what it actually recommends. When users complain that a service never surfaces anything interesting, the fault is often in retrieval — the interesting items were filtered out before the smart model ever saw them.
+</Callout>
+
+## Cold start: when the system knows nothing
+
+A **new user** has no history, so the system falls back on popularity, editorial picks, and whatever can be asked up front — choosing favourite genres at sign-up is worth weeks of inference. Early recommendations should be diverse on purpose: a spread of well-known items is an efficient interview, because each click and skip carves away much of the taste space.
+
+A **new item** has the mirror problem: no interactions, so collaborative methods cannot see it. Content-based matching and its creator's track record give it an initial audience, and systems grant new items a small, controlled audition so evidence can accumulate. Without that, old items always outrank new ones and the catalogue calcifies into a museum of its own past.
+
+## Exploration versus exploitation, and the feedback loop
+
+A recommender that only exploits what it already believes — always the safest choice — looks accurate short-term and grows stale: it never learns whether you would love something outside your profile. **Exploration** is the remedy: occasionally showing uncertain items, in the spirit of multi-armed bandit algorithms, to gather information. The cost is a slightly worse recommendation today; the payoff is a better model of you tomorrow.
+
+The darker side is the **feedback loop**. The system shows what it predicts you will engage with; you engage with what you are shown; that engagement becomes training data confirming the prediction. Unchecked, this narrows each user's world — the filter bubble — amplifies whatever provokes strong reactions, and distorts the data, since items never shown can never gather evidence they deserved showing. Countermeasures include diversity requirements, exploration budgets, long-term satisfaction metrics, and audits of what different groups are actually shown.
+
+## Evaluation: offline metrics versus real behaviour
+
+Offline, teams hold out historical interactions and measure whether the model ranks them highly, using precision and recall at a given list length or normalised discounted cumulative gain, which rewards putting the best items near the top. This is fast and essential, but history only contains items the old system chose to show, so offline tests reward imitating its decisions, blind spots included.
+
+Significant changes are therefore settled with **A/B tests**: some real users get the new system, the rest keep the old one, and behaviour is compared over days or weeks. The metrics that matter are honest ones — retention, completion, purchases kept rather than returned — not clicks, which a misleading thumbnail can inflate while destroying trust. A change that raises clicks and lowers retention is a failure in a success costume.
+
+## Privacy: the cost of being known
+
+A system that predicts what you want must build a detailed model of you: tastes, routines, moods inferred from late-night behaviour, sometimes sensitive attributes you never stated. That profile is valuable to the company, attractive to attackers, and revealing — recommendations on a shared screen have exposed private interests before the person chose to disclose them. Responsible design means collecting only needed signals, limiting retention, letting users see and reset their history, offering a non-personalised option, and processing on-device where possible. Regulation increasingly requires this, but the deeper argument is trust: people accept prediction that works for them and stays under their control.
+
+## Common mistakes
+
+- **Optimising for clicks alone.** Clicks measure curiosity, not satisfaction. Weight completion, retention, and kept purchases, or the system will learn to bait.
+- **Ignoring position bias.** Items shown at the top get clicked because they are at the top. Training naively on that data teaches the model that whatever it already ranks first is best.
+- **Treating all implicit signals as equal.** A finished film, a clicked poster, and an accidental tap are different evidence. Weight by confidence and cost to the user.
+- **Starving new items and new users.** Without deliberate exposure for newcomers, the catalogue and the audience both calcify around early winners.
+- **No exploration budget.** Pure exploitation looks accurate while quietly narrowing every user's world and blinding the model to changing taste.
+- **Trusting offline metrics as proof.** History reflects the old system's choices. Ship decisions need A/B tests on long-term outcomes.
+- **Forgetting the shared screen.** Profiles leak private inferences to family members, colleagues, and anyone holding the remote. Design for that reality.
+
+## Frequently asked questions
+
+### Why does the same service show different homepages to different people?
+
+Because ranking is computed per user from their history, context, and similar users' behaviour. Two people opening the same app are querying two different models of taste, so items, order, and categories can differ completely.
+
+### Can a recommender work without collecting personal data?
+
+Yes, within limits. Popularity lists, editorial curation, session-only content matching, and on-device personalisation all work without a central profile, generally with less accuracy — the trade-off users and regulators are really negotiating.
+
+### Why do recommendations sometimes feel eerily accurate — or completely wrong?
+
+Accuracy comes from collaborative patterns: people with your combination of tastes reliably loved this item. Wrongness usually comes from contaminated signals — gifts, shared accounts, or one curious click treated as a new passion.
+
+### How long does it take a system to learn a new user's taste?
+
+A few strong signals across different categories can produce a recognisably personal feed within a session or two. Fine-grained taste takes weeks of varied behaviour.
+
+### Do recommendation systems cause filter bubbles by themselves?
+
+They contribute through feedback loops, but users also self-select into like-minded sources, and well-designed systems push back with diversity and exploration. The bubble is a joint product of algorithm, metrics, and habit — so changing the metrics genuinely changes the outcome.
+
+<KeyPoints>
+- Recommenders predict engagement from explicit ratings and, far more, from weighted implicit behaviour such as completion, skips, and returns, shaped by context.
+- Collaborative filtering learns from agreement between people; content-based filtering matches item attributes to your profile; production systems blend both with popularity and freshness.
+- Matrix factorisation and embeddings place users and items in a shared vector space where dot products and nearest neighbours encode taste.
+- A two-stage architecture retrieves a few hundred candidates cheaply for recall, then ranks them with a rich model balancing clicks, satisfaction, diversity, and rules.
+- Cold start, exploration, and feedback loops decide whether the system keeps learning or calcifies into a filter bubble.
+- Offline metrics guide development, but A/B tests on retention and satisfaction settle what ships — and privacy controls decide whether users trust any of it.
+</KeyPoints>

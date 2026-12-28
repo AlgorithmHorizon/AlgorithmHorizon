@@ -1,0 +1,147 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+Every web application is a machine for taking untrusted input and doing something useful with it. A visitor types into a search box, submits a form, or simply arrives with cookies and headers attached, and your code turns that input into database queries, HTML pages, and actions taken in someone's name. That transformation is where web security lives. The classic attacks — SQL injection, cross-site scripting, and cross-site request forgery — are not exotic zero-days. They are what happens when input is treated as instructions, when output is assumed harmless, or when the browser is trusted to act only on its owner's intentions.
+
+The encouraging news is that these attacks are deeply understood and reliably prevented. Parameterised queries, context-aware output encoding, anti-forgery tokens, sensible cookie settings, and a handful of security headers remove whole categories of vulnerability rather than patching individual holes. This article explains how the three classic attacks work conceptually, why the standard defences stop them, and how authentication, sessions, dependencies, and testing complete a defence-in-depth approach.
+
+![A browser window protected by a shield and padlock blocking injection and script attacks aimed at a database](/images/web-application-security-xss-csrf-and-sql-injection.jpg)
+
+## Trust boundaries: the idea underneath everything
+
+A **trust boundary** is any point where data crosses from a less trusted place to a more trusted one: from the browser into your server, from your server into a database, from a database back into a page shown to another user, from a third-party library into your process. Security bugs cluster at these boundaries because assumptions change meaning there. Text that was harmless as a username becomes dangerous pasted into a SQL statement. A comment inert in a database becomes executable rendered as HTML. A request that looks legitimate becomes an attack when a different site triggered it.
+
+The practical rule is simple to state and demanding to apply: **all input is untrusted until validated, and all output must be encoded for the context it enters**. Input is more than form fields — URL parameters, headers, cookies, file names, JSON bodies, and data read back from your own database can all be attacker-controlled, because data stored today can be rendered to a victim tomorrow. Validation should use an allow-list of what is acceptable — an integer in a range, one of a fixed set of options — rather than a block-list of forbidden characters, which reliably misses the next encoding or edge case.
+
+<Callout title="Data must never become code">
+SQL injection, cross-site scripting, command injection, and template injection are the same bug in different clothes: untrusted data is interpreted as instructions by a database, a browser, a shell, or a template engine. Every reliable defence keeps data and code separate, so no input can change what the program means.
+</Callout>
+
+## SQL injection: when a query stops meaning what you wrote
+
+Applications constantly ask databases questions shaped by user input: find the account with this email, show products in this category. The vulnerable pattern builds the query by gluing strings together, inserting input directly into the SQL text. If that input contains characters meaningful in SQL — a quote, a comment marker, a logical operator — the database runs a different query from the one the developer wrote, assembled partly by the attacker. In the textbook login example, a crafted username pasted into a credential check can change the condition being tested so it passes without a valid password. The same flaw in a search page can expose tables never meant to be visible, and in the worst configurations modify or delete data.
+
+The defence is not scrubbing quotes or banning suspicious words. It is **parameterised queries**, or prepared statements, supported by every mainstream database driver. The query structure is sent first, with placeholders where values belong, and the values travel separately. The database therefore knows exactly what the query means before it sees the input, and treats each parameter strictly as a value to compare — never as SQL syntax. A quote inside a parameter is just a character in a string.
+
+```python
+# Vulnerable: input becomes part of the SQL text
+query = f"SELECT * FROM users WHERE email = '{email}'"
+cursor.execute(query)
+
+# Safe: structure and values travel separately
+cursor.execute(
+    "SELECT * FROM users WHERE email = %s",
+    (email,),
+)
+```
+
+Object-relational mappers and query builders parameterise by default, which is a reason to prefer them, but their raw-query escape hatches are where injection creeps back. Identifiers that genuinely must vary, such as a sort column, cannot be bound as parameters and should be chosen from a fixed allow-list in code. Defence in depth adds two layers: the application's database account should hold only the permissions it needs, and errors shown to users should never include raw SQL, which hands attackers a map of your schema.
+
+## Cross-site scripting: when your page runs someone else's code
+
+**Cross-site scripting**, or XSS, is the browser-side twin of SQL injection. Attacker-controlled text is included in a page in a way the browser interprets as markup or script instead of plain text. Once script runs in your site's context it can read page content and act with the victim's session, because to the browser it is your code. There are three common varieties:
+
+| Type | How it reaches the victim | Typical source |
+|---|---|---|
+| Stored XSS | Saved on the server, served to every viewer | Comments, profiles, tickets |
+| Reflected XSS | Bounced back in the response | Search terms, URL parameters |
+| DOM-based XSS | Created in client-side JavaScript | Unsafe use of location or hash data |
+
+The primary defence is **output encoding**: values placed into HTML are encoded so special characters become harmless entities and display as visible text rather than forming elements. Modern frameworks such as React, Vue, and Angular encode interpolated values by default, so most modern XSS comes from bypassing that protection with raw-HTML insertion to render rich text. If user HTML is truly required, pass it through a maintained sanitiser that parses the markup and keeps only an allow-list of safe elements and attributes; regular expressions are not a sanitiser.
+
+Encoding must match the context — HTML, attribute, JavaScript, URL, and CSS values each need different treatment — and the safest habit is to avoid embedding untrusted data in script or style contexts at all, passing data to client code as properly encoded JSON. Two layers limit damage if something slips through: a **Content Security Policy** restricting where scripts may load from makes injected markup far less useful, and `HttpOnly` session cookies cannot be read by script, removing the easiest session-theft route.
+
+```javascript
+// Unsafe: user text becomes markup
+element.innerHTML = userComment;
+
+// Safe: user text stays text
+element.textContent = userComment;
+```
+
+## Cross-site request forgery: borrowing the victim's browser
+
+**Cross-site request forgery**, or CSRF, exploits the fact that browsers attach cookies automatically. If you are logged in to a site, requests to it carry your session cookie whether the site itself or a malicious page in another tab triggered them. An attacker page can therefore make your browser submit a form to a target site, which sees an authenticated request apparently from you. The attacker cannot read the response, but for actions that merely need to happen — changing an email address, deleting an item — that is no obstacle.
+
+The standard defence is an **anti-CSRF token**: a random, unpredictable value tied to the session, embedded in every state-changing form and verified by the server. The attacker's page cannot read the token, since it cannot read pages from your origin, so it cannot forge a valid submission. Frameworks usually provide this; your job is to keep it enabled and ensure every state-changing route, including cookie-authenticated API endpoints, actually checks it.
+
+```html
+<form method="post" action="/settings/email">
+  <input type="hidden" name="csrf_token" value="RANDOM_PER_SESSION_VALUE">
+  <label>New email <input type="email" name="email"></label>
+  <button type="submit">Save</button>
+</form>
+```
+
+Modern browsers add a second layer via the `SameSite` cookie attribute: `SameSite=Lax` withholds session cookies from most cross-site POST requests, and `Strict` withholds them more broadly at some convenience cost. SameSite is a safety net, not a token replacement, because same-site attackers such as a compromised subdomain fall outside it. Two design habits complete the picture: state changes should require POST rather than GET, which image tags and link previews can trigger trivially, and sensitive actions should demand re-authentication.
+
+## Authentication and session basics
+
+Many breaches involve no clever injection, just weak account handling. Passwords must be stored with a dedicated, slow, salted password-hashing function such as Argon2id or bcrypt — never a fast general-purpose hash, never reversibly encrypted — so a leaked database does not become a list of usable passwords. Login endpoints need rate limiting, because credential stuffing with passwords leaked from other sites is automated and constant. Multi-factor authentication turns a stolen password from a full compromise into a partial one.
+
+Session identifiers should be long, random, and regenerated after login; their cookies `Secure`, `HttpOnly`, and `SameSite`; sessions should expire, logout should invalidate server-side, and users should be able to revoke sessions. Above all, authorisation must be checked on the server, every request, for the specific object: hiding a button is not access control, and guessing another customer's order identifier must earn a refusal, not the order.
+
+## Security headers: cheap rules the browser enforces
+
+A small set of response headers gives the browser enforceable rules about your pages, at almost no cost:
+
+| Header | What it does |
+|---|---|
+| Content-Security-Policy | Restricts where scripts and resources may load from |
+| Strict-Transport-Security | Forces HTTPS, blocking downgrade attacks |
+| X-Content-Type-Options | Stops type-guessing tricks with uploaded files |
+| Referrer-Policy | Limits URL information leaked to other sites |
+| Frame-Ancestors (in CSP) | Controls embedding, preventing clickjacking |
+
+Headers do not substitute for fixing injection or encoding bugs, but they convert several mistakes from exploitable to merely embarrassing.
+
+## Dependencies and the supply chain
+
+A modern application is mostly other people's code — hundreds of dependencies, any of which can carry a vulnerability into your deployment. Update them on a regular cadence, pin versions with a lockfile, enable vulnerability alerts, and remove unused packages, which still ship and still get scanned. Add new dependencies deliberately, since each is a trust decision about its maintainers. Third-party browser scripts run with your page's full privileges: load few, self-host where practical, and use Subresource Integrity hashes for CDN files.
+
+## Defence in depth and testing like an attacker
+
+No single control here suffices alone, and that is the point of **defence in depth**: independent layers arranged so one failure is not a breach. Parameterised queries stop injection; least-privilege database accounts limit the blast radius of a miss. Encoding stops XSS; CSP and HttpOnly cookies limit a miss. Tokens stop forgery; SameSite and re-authentication back them up. Logging and monitoring complete the picture — record authentication events, authorisation failures, and administrative actions, alert on anomalies, and never log passwords or tokens — so you learn about attacks from your own telemetry rather than from a customer.
+
+Testing should match the threat model: static analysis for string-built queries and raw HTML, dependency scanners, dynamic scanners, and periodic penetration tests. Automated tests for security behaviour matter too — one user cannot fetch another's records, a tokenless form is rejected, markup in a comment renders as text — and keep protecting you through refactors.
+
+<Callout tone="orange" title="Frameworks help, but defaults are not guarantees">
+Modern frameworks parameterise queries, encode output, and provide CSRF protection — when used as intended. Most real vulnerabilities come from escape hatches: raw queries, raw HTML, disabled middleware, hand-rolled authentication. Treat every bypass of a safety feature as a decision needing a reason, a review, and a test.
+</Callout>
+
+## Common mistakes
+
+- **Building queries by string concatenation.** Even with escaping, this eventually fails. Parameterise values and allow-list identifiers.
+- **Block-list validation.** Rejecting suspicious words invites bypass. Validate against what is allowed.
+- **Rendering user HTML unsanitised.** Rich text is the most common modern XSS source. Use a maintained allow-list sanitiser, or plain text.
+- **State-changing GET requests.** Deletes behind simple links can be triggered by images, previews, and crawlers.
+- **Authorisation only in the interface.** Hidden buttons stop nobody; verify ownership server-side on every request.
+- **Rolling your own authentication or cryptography.** Mature, reviewed implementations exist. Use them.
+- **Ignoring dependencies.** Unpatched libraries are an open door with your name on it.
+- **Leaking detail in errors and logs.** Stack traces and SQL errors turn small bugs into guided tours.
+
+## Frequently asked questions
+
+**Are parameterised queries enough to stop SQL injection?**
+For values, yes: bound parameters cannot alter the query's structure. Identifiers such as column names cannot be bound and must come from a fixed allow-list, and ORM raw-query features need careful review.
+
+**Does HTTPS protect against XSS or CSRF?**
+No. HTTPS protects data in transit, but both attacks operate through the browser and your application logic over valid encrypted connections. They need encoding, tokens, and cookie settings.
+
+**If my framework encodes output automatically, can I still have XSS?**
+Yes — through raw-HTML features, unsafe DOM manipulation, or data placed in script, URL, or attribute contexts where HTML encoding is the wrong treatment. Audit those paths specifically.
+
+**Is SameSite enough to skip CSRF tokens?**
+It is a strong layer, but it does not cover same-site attackers such as a compromised subdomain. Keep tokens primary and SameSite as the safety net.
+
+**Where should a small team start?**
+Parameterised queries, framework encoding left on, CSRF protection enabled, proper password hashing, secure cookie flags, security headers, dependency updates, and server-side authorisation. That set removes most common web vulnerabilities before advanced tooling enters the picture.
+
+<KeyPoints>
+- Web attacks cluster at trust boundaries, where untrusted data is mistaken for instructions by a database, a browser, or your application logic.
+- SQL injection is prevented by parameterised queries keeping structure and values separate, backed by least-privilege database accounts.
+- XSS is prevented by context-aware output encoding and sanitising user HTML, with CSP and HttpOnly cookies limiting a miss.
+- CSRF is prevented by unpredictable per-session tokens, reinforced by SameSite cookies and re-authentication for sensitive actions.
+- Sound authentication, session handling, and server-side authorisation prevent breaches that need no clever exploit.
+- Security headers, maintained dependencies, logging, and security tests provide defence in depth, so no single failure becomes a compromise.
+</KeyPoints>

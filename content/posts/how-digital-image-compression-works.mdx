@@ -1,0 +1,131 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+A modern phone photograph contains tens of millions of pixels, yet its file is usually only a few megabytes. Stored plainly, it would occupy well over a hundred megabytes. The reason it does not is image compression: mathematical techniques that exploit redundancy in pictures and the limits of human vision. Understanding compression explains why a screenshot saved as JPEG looks smeared, why a PNG logo is crisp but large, and why the web is moving to WebP and AVIF.
+
+This article explains how digital images are represented in the first place, how lossless and lossy compression differ, and how the major formats — JPEG, PNG, WebP, AVIF and HEIC — actually work under the hood. It then turns practical: choosing format and quality for the web, resizing and responsive images, and why repeated re-saving destroys quality.
+
+![A landscape photograph dissolving into colourful pixels and compressing into a much smaller image file](/images/how-digital-image-compression-works.jpg)
+
+## Pixels, colour channels and bit depth
+
+A digital image is a rectangular grid of **pixels**, short for picture elements. Each pixel records a colour, and in the most common representation that colour is described by three numbers: how much red, green and blue light to mix. This is the RGB model, and it matches how screens work, because a display literally emits red, green and blue light at different intensities. A pixel with red at maximum and the other two at zero glows pure red; equal values of all three produce a shade of grey; all three at maximum produce white.
+
+How finely each channel can be measured is its **bit depth**. With 8 bits per channel, each of red, green and blue can take 256 possible values, giving roughly 16.7 million possible colours per pixel — more than enough for ordinary photographs, which is why 8-bit colour became the web standard. Professional cameras often capture 10 to 14 bits per channel, giving headroom for editing so gradients do not break into visible bands. Some images add a fourth channel, **alpha**, which records opacity per pixel and makes transparency possible.
+
+Now consider the raw size. A photograph of 6000 by 4000 pixels contains 24 million pixels. At three bytes per pixel — one byte each for red, green and blue — that is 72 megabytes before any metadata. Plainly, storing raw pixels is not an option; compression makes digital photography and the visual web possible.
+
+```python
+def raw_size_mb(width, height, channels=3, bits_per_channel=8):
+    total_bits = width * height * channels * bits_per_channel
+    return total_bits / 8 / 1_000_000
+
+print(raw_size_mb(6000, 4000))        # 72.0 MB, a 24-megapixel photo
+print(raw_size_mb(1920, 1080))        # 6.22 MB, one Full HD frame
+print(raw_size_mb(1920, 1080, 4))     # 8.29 MB with an alpha channel
+print(raw_size_mb(800, 600))          # 1.44 MB, a modest web image
+```
+
+## Lossless versus lossy compression
+
+All compression rests on the observation that images are highly redundant. A clear sky is thousands of nearly identical blue pixels. A portrait has smooth skin, gradual shading and large areas where neighbouring pixels predict each other well. Compression algorithms describe these patterns compactly instead of listing every pixel independently.
+
+**Lossless compression** removes redundancy while preserving every pixel exactly. Decompress the file and you recover the original bit for bit. It is the same principle as a ZIP archive, adapted to image structure. The savings are real but limited — typically a factor of two to three on photographs, more on graphics with flat colour — because the information genuinely present in a noisy, detailed photograph cannot be described much more briefly without discarding some of it.
+
+**Lossy compression** goes further and deliberately discards information that viewers are unlikely to miss. Human vision is far more sensitive to brightness than to colour detail, more sensitive to gradual change than to fine high-frequency texture, and poor at noticing small errors in busy regions. A good lossy encoder spends its limited budget of bits where the eye will notice, and starves the places where it will not. The result can be ten to twenty times smaller than the raw image while looking, at normal viewing distance, essentially identical. The cost is that the discarded information is gone forever, and pushing too hard produces visible **artefacts**: blockiness, smearing, colour bleeding and ringing around sharp edges.
+
+## How JPEG works
+
+JPEG, standardised in 1992 and named after the Joint Photographic Experts Group, remains the most widely supported lossy format in existence. Its pipeline is a masterclass in exploiting perception, and each stage explains a characteristic strength or weakness.
+
+First, the image is converted from RGB into a brightness-and-colour representation, commonly YCbCr: one channel for luminance, two for colour difference. Because the eye resolves brightness detail far better than colour detail, the colour channels are then **subsampled** — stored at lower resolution, often half in each dimension. A viewer almost never notices, yet a large fraction of the data disappears immediately. This is also why saturated red text on a blue background looks fuzzy in JPEG: the sharp colour boundary is exactly what subsampling blurs.
+
+Next, each channel is divided into blocks of 8 by 8 pixels, and a **discrete cosine transform**, or DCT, re-expresses each block as a combination of cosine waves of increasing frequency. Smooth areas concentrate nearly all their energy in a few low-frequency coefficients; fine detail spreads into high-frequency ones. Then comes **quantisation**, the genuinely lossy step: each coefficient is divided by a step size from a quantisation table and rounded to an integer. High-frequency coefficients are divided by large numbers, so most round to zero. The quality setting you choose in an editor mainly scales these tables — higher quality means smaller steps, less rounding, larger files. Finally, the surviving integers are packed with entropy coding, classically Huffman coding, which assigns short codes to common values and longer codes to rare ones; this stage is lossless, so all quality loss happened during subsampling and quantisation. JPEG has no transparency or animation and struggles with text and line art, but for photographs it remains remarkably effective.
+
+## PNG and the lossless world
+
+PNG, the Portable Network Graphics format, was designed in the mid-1990s as a patent-free, lossless alternative for graphics. It predicts each pixel from its neighbours — for example, guessing that a pixel equals the one to its left, or the average of left and above — stores only the usually small prediction errors, and compresses those with the DEFLATE algorithm also used in ZIP files. Flat colour, sharp edges, text and repeating patterns predict beautifully, so logos, icons, diagrams and screenshots compress well and stay pixel-perfect. Photographs predict poorly, because sensor noise makes every pixel slightly unpredictable, so a photographic PNG can be ten times larger than the equivalent JPEG.
+
+## WebP, AVIF and HEIC: the modern generation
+
+Google introduced **WebP** in 2010, building on the VP8 video codec. It offers lossy and lossless modes, transparency and animation. Lossy WebP is typically a quarter to a third smaller than JPEG at comparable quality, and lossless WebP beats PNG similarly. Browser support is now broad, making WebP a safe web default.
+
+**AVIF**, based on the AV1 video codec and standardised from 2019, pushes further. It uses larger and more flexible block sizes than JPEG, far more sophisticated prediction, and better entropy coding, often halving JPEG's size at similar quality. It supports 10- and 12-bit colour, wide colour gamuts, high dynamic range, transparency and animation. The costs are encoding speed — AVIF compression is computationally heavy, sometimes taking seconds per image — and support that, while now broad in modern browsers, still excludes older software. Decoding is also more demanding, which matters on low-powered devices.
+
+**HEIC**, based on the HEVC video codec, is Apple's iPhone photo format: similarly efficient to AVIF and able to store depth maps, but licensing complexity kept it off the web, so it is mainly a capture format converted to JPEG or WebP for sharing. GIF supports only 256 colours per frame and compresses poorly; its animation niche is better served by WebP, AVIF or short muted video. PNG, meanwhile, supports full alpha transparency and 16-bit channels, which is why it long remained the default for web graphics.
+
+| Format | Type | Transparency | Animation | Typical strength |
+|---|---|---|---|---|
+| JPEG | Lossy | No | No | Photographs, universal support |
+| PNG | Lossless | Yes, full alpha | Via APNG | Logos, text, screenshots, exact graphics |
+| WebP | Lossy and lossless | Yes | Yes | General web default, beats JPEG and PNG |
+| AVIF | Lossy and lossless | Yes | Yes | Smallest files, HDR and wide colour |
+| HEIC | Lossy and lossless | Yes | Limited | Phone capture and storage |
+| GIF | Lossless, 256 colours | Binary only | Yes | Legacy simple animation |
+
+## Choosing format and quality for the web
+
+Quality settings deserve experimentation rather than superstition. The numeric scale is not standardised across encoders, so a quality of 80 in one tool is not identical to 80 in another. As a starting point, JPEG around quality 75 to 85 and WebP around 75 to 85 usually sit near the knee of the curve, where further increases cost many bytes for imperceptible gain, while AVIF often looks good at noticeably lower numbers on its scale. The honest method is to encode a representative image at several settings, view them at the size visitors will actually see, and pick the lowest setting that still looks clean. Hero images viewed large may justify more; thumbnails almost never do.
+
+```python
+from PIL import Image
+
+image = Image.open("photo.jpg").convert("RGB")
+
+# Resize to the largest size the page will display
+image.thumbnail((1600, 1600))
+
+for quality in (60, 75, 85, 92):
+    image.save(f"photo-q{quality}.webp", "WEBP", quality=quality)
+
+image.save("photo.avif", "AVIF", quality=55)
+```
+
+## Resizing and responsive images
+
+The most common compression mistake is not the format at all: it is serving a 6000-pixel photograph into a slot 800 pixels wide and letting the browser shrink it. The visitor downloads every pixel, waits longer, and gains nothing. Because pixel count grows with the square of the dimensions, resizing to the displayed size routinely saves more than switching formats. Responsive markup offers several widths so each device downloads only what its screen and pixel density need.
+
+<Callout tone="orange" title="Resize first, then compress">
+Format choice might save 30 percent. Correct dimensions often save 80 percent or more. Always resize to the largest size actually displayed before arguing about codecs and quality settings.
+</Callout>
+
+## Artefacts, generation loss and keeping masters
+
+Lossy compression is a one-way door, and repeated trips through it compound. Open a JPEG, edit it, save it as JPEG again, and the new encoder quantises an image that already contains block artefacts; each cycle, called a generation, degrades quality further. After several rounds, edges ring, gradients band and detail turns to mush. The defence is workflow discipline: keep an untouched master — the camera original, a lossless file, or a layered editing project — and always export delivery copies from that master, never from a previous delivery copy. The same logic applies to screenshots of screenshots and images forwarded through messaging apps, which typically recompress aggressively.
+
+## Common mistakes
+
+- **Saving photographs as PNG.** Sensor noise defeats lossless prediction, producing enormous files with no visible benefit over a good lossy encode.
+- **Saving screenshots, logos or text as JPEG.** Sharp edges and flat colour are exactly what JPEG blurs, blocks and fringes; use PNG, lossless WebP or SVG.
+- **Uploading full-resolution originals to web pages.** If the layout shows 800 pixels, a 6000-pixel file is pure waste; resize and offer responsive variants.
+- **Cranking quality to maximum by default.** The last quality points cost the most bytes and buy the least visible improvement; test and choose deliberately.
+- **Re-saving lossy files repeatedly.** Each generation compounds artefacts. Edit from a master and export fresh copies.
+- **Assuming one format fits everything.** Photographs, graphics, transparency and animation have different winners; match the format to the content.
+- **Ignoring colour profiles and metadata.** Stripping profiles can shift colours on wide-gamut displays, while leaving location metadata in published photos can leak private information.
+
+## Frequently asked questions
+
+### Why is a PNG photograph so much larger than the same image as a JPEG?
+
+PNG is lossless, so it must preserve every pixel exactly, including the fine random noise a camera sensor produces. That noise is nearly unpredictable, which defeats lossless compression. JPEG discards detail the eye barely notices, especially fine colour variation and high-frequency texture, so it reaches a similar appearance at a fraction of the size.
+
+### What quality setting should I use for web images?
+
+Start around quality 75 to 85 for JPEG or WebP, lower on AVIF's scale, then compare several encodes at the actual display size and choose the smallest that still looks clean. Large hero images may justify the top of that range; thumbnails and backgrounds usually need less. Remember that quality numbers are not comparable between different encoders.
+
+### Is AVIF always better than WebP and JPEG?
+
+AVIF usually produces the smallest files at a given visual quality and supports modern features such as HDR and 10-bit colour. Its drawbacks are slow encoding, heavier decoding and incomplete support in older software. Serving AVIF with WebP and JPEG fallbacks gives most visitors the benefit without excluding anyone.
+
+### Does compressing an image reduce its resolution?
+
+Not necessarily. Compression reduces file size; resolution refers to pixel dimensions. Lossy compression keeps the dimensions but reduces detail within them, while resizing reduces the dimensions themselves. In practice, resizing an oversized image to its display size is often the single biggest saving available.
+
+<KeyPoints>
+- A raw 24-megapixel photo is about 72 megabytes; compression exploits redundancy and the limits of human vision to shrink it dramatically.
+- Lossless compression preserves every pixel and suits graphics and exact work; lossy compression discards barely visible detail for far smaller photographs.
+- JPEG subsamples colour, transforms 8-by-8 blocks with the DCT, quantises coefficients — the lossy step — then entropy-codes the result.
+- PNG excels at flat colour, text and transparency; WebP is a strong web default; AVIF is usually smallest; HEIC is mainly a phone capture format.
+- Match format to content, test quality settings at real display sizes, and never serve far more pixels than the layout can show.
+- Keep an untouched master and export copies from it, because repeated lossy re-saving compounds artefacts with every generation.
+</KeyPoints>
