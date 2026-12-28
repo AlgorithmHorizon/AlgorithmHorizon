@@ -1,0 +1,133 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+The call starts in four minutes, and the first thing anyone says is "we can't see you." Or worse, they can see you — frozen mid-blink, lit from behind like a witness in a documentary — and they can hear you only in bursts, each sentence arriving with a metallic edge. Almost every remote-work embarrassment of this kind is preventable, and the prevention takes less time than the apology. The trick is to test your devices in the browser before the meeting app ever gets involved, because a browser test separates two very different problems: hardware that is genuinely broken, and software that is merely confused.
+
+That separation is the whole point of this guide. We will look at how the browser gets access to your camera and microphone, why a quick check on a site like [MeridianParagon](https://meridianparagon.com) tells you more than the settings page of any single meeting app, and how to run through camera framing, microphone levels, screen defects, and mouse behaviour in a few calm minutes. These are exactly the kind of small, single-purpose jobs that free online tools handle best: open a page, get an answer, close the tab.
+
+![Webcam, microphone, mouse and timers being checked in a browser device-test workspace](/images/test-your-devices-in-the-browser.jpg)
+
+## Why test in the browser at all?
+
+Every meeting app — Zoom, Teams, Meet, Slack huddles, whatever your team uses — sits on top of the same operating-system device layer. When something fails inside one app, the cause could be the device itself, the OS permission for that app, the app's own device selection, a stale driver, or another program holding the camera exclusively. Debugging from inside the app means guessing which layer is at fault while other people wait.
+
+A browser test cuts through that. Modern browsers expose cameras and microphones through a standard API, so a test page exercises the same hardware and the same OS drivers your meeting app will use, but with none of the app's account settings, virtual backgrounds, or noise-suppression pipelines in the way. If the camera works in the browser but not in the meeting app, the hardware is fine and the problem is app-level: a wrong device selected, a permission toggled off, a virtual camera left over from some streaming software. If it fails in the browser too, you have saved yourself twenty minutes of menu-diving — the fault is at the device or OS level, and you can swap hardware or fix permissions directly.
+
+## How the browser reaches your camera and microphone
+
+Under the hood, a device-test page uses the MediaDevices API, and specifically `navigator.mediaDevices.getUserMedia()`. When a page calls it, the browser — not the page — shows the permission prompt, and the page receives a media stream only if you agree. A minimal request looks like this:
+
+```js
+const stream = await navigator.mediaDevices.getUserMedia({
+  video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+  audio: { echoCancellation: true, noiseSuppression: true },
+});
+
+videoElement.srcObject = stream;
+```
+
+Three properties of this model matter for testing. First, permission is per site and revocable: the browser remembers your choice for that origin, and you can withdraw it at any time in site settings. Second, the page gets a stream, not control of the device — it cannot turn your camera on later, in the background, or on another site. Third, `getUserMedia` only works in a secure context, meaning HTTPS or localhost, which is why legitimate test pages are always served over HTTPS.
+
+
+<Callout title="The browser is a neutral referee">
+Because a test page has no account, no virtual background, and no device preferences of its own, whatever it shows you is close to ground truth: this is what your hardware is actually producing right now.
+</Callout>
+
+The errors are informative, too: `NotAllowedError` means permission was denied, `NotFoundError` means no matching device exists (check that USB hub), and `NotReadableError` usually means another application already holds the device. Each one points at a different layer to fix.
+
+## The camera check: framing, light, and the lens you forgot
+
+A [camera test](https://meridianparagon.com/camera-test) should answer four questions. Is the right camera selected? Is the image sharp? Is the framing sensible? And is the light helping or hurting?
+
+Device selection sounds trivial until you own a laptop with a built-in camera, a monitor with a second one, and a virtual camera installed by screen-recording software. Meeting apps love to remember yesterday's choice. In a browser test you see the feed immediately, and if you are looking at the ceiling from a closed laptop lid, you know the wrong device is active before anyone else does.
+
+Sharpness is mostly about the lens. Laptop webcams live at finger height, and a surprising number of "my camera is low quality" complaints are really a fingerprint. Wipe the lens with a soft cloth and compare. Then check resolution: a 720p feed is perfectly adequate for a call, and chasing 4K from a webcam mostly buys you a warmer laptop. What actually reads as "quality" to other people is light and framing, not pixel count.
+
+Framing follows the same rules as a photograph. Put the camera at eye level — a stack of books under a laptop is a time-honoured solution — so you are not looming or being looked down on. Leave a small margin above your head, keep your eyes roughly a third of the way down the frame, and check what is behind you. The browser preview is the honest version of this; meeting apps sometimes crop differently, but if the raw feed looks right, every crop of it will too.
+
+Lighting is where most home setups fail. A window behind you turns you into a silhouette because the camera exposes for the bright background. Face the window instead, or put a lamp in front of you and slightly to one side. On dim evenings, a plain white screen can act as a soft fill light — a [screen flashlight](https://meridianparagon.com/screen-flashlight) page at full brightness does this job surprisingly well, and it is one of those browser tools you only appreciate the first time you use it. Watch the preview while you adjust: when the shadows under your eyes soften and the background stops glowing, you are done.
+
+## The microphone check: levels, clipping, and room noise
+
+Audio matters more than video. People forgive a grainy picture; they disengage from bad sound. A [mic test](https://meridianparagon.com/mic-test) gives you a live level meter, and the goal is simple: your normal speaking voice should peak comfortably in the upper-middle of the meter, never slamming into the top.
+
+That top end is clipping. When the incoming signal exceeds what the input can represent, the tops of the waveform are cut off flat, and the result is harsh, distorted audio that no amount of turning-down later can repair — the information is gone. If your meter hits maximum on ordinary words, move the microphone a little further away or lower the input gain in your OS settings. Conversely, if you have to shout to move the meter, the gain is too low or the wrong microphone is selected — often the laptop's built-in mic across the desk instead of the headset two centimetres from your mouth.
+
+While you are there, stop talking and watch the meter. Whatever it shows in silence is your noise floor: fans, traffic, a mechanical keyboard, the refrigerator in the next room. A good test makes this visible, and once you can see it you can fix it — close the window, move the laptop off the desk the fan vibrates, or accept it and rely on push-to-talk. Also try the classic plosive test: say "Peter Piper picked a peck" and watch for spikes on the P sounds. If they clip, angle the microphone slightly off-axis so breath passes beside it rather than into it.
+
+## The screen check: dead pixels and uniformity
+
+Device testing is not only about calls. When you buy a monitor — or when a laptop screen starts looking "off" — you want to know whether every pixel works. A [dead pixel test](https://meridianparagon.com/dead-pixel-test) fills the screen with solid colours, one at a time, so defects have nowhere to hide.
+
+The method matters. Dim the room lights, clean the screen first (dust impersonates dead pixels convincingly), and cycle through black, white, red, green, and blue. A dead pixel stays black on every colour; a stuck pixel glows one colour constantly; a hot pixel stays white. Move your eyes slowly across the whole panel for each colour rather than staring at the centre, and pay attention to the edges, where defects hide behind your peripheral vision. Full-screen solid colours also reveal backlight bleed — uneven brightness near the corners on the black screen — and dirty-screen effect on white, which matters if you watch a lot of sport or play games with panning skies.
+
+## The mouse check: clicks, bounce, and double-clicks
+
+Mice fail in a particularly maddening way: the switch under the button wears, and a single physical click starts registering as two. You notice it as files opening when you meant to select them, text highlighting itself, or drags that drop halfway. A [mouse click tester](https://meridianparagon.com/mouse-click-tester) counts and timestamps every click event the browser receives, which turns a vague feeling into evidence.
+
+Click slowly and deliberately, twenty or thirty times, and watch the count. One press should equal one event, every time. If the counter occasionally jumps by two — especially on release, or when you hold the button and wiggle slightly — the switch is bouncing. Mechanical switches always bounce electrically for a few milliseconds; the mouse's firmware is supposed to debounce that into a single event. When the switch wears, the bounce outlasts the debounce window and doubles appear. No driver update fixes worn metal; the honest options are a new mouse or, for the handy, a replacement switch.
+
+## Timers, focus, and the rest of the desk
+
+Once the hardware checks out, the browser earns its keep in quieter ways. A full-screen countdown timer keeps a presentation honest; a Pomodoro-style focus timer turns "work for a while" into a concrete interval with a break at the end; a stopwatch settles arguments about how long the build actually takes. These sit naturally alongside device tests because they share the same virtue: they are already open, they need no account, and they do one thing. It is why collections of free online tools, MeridianParagon included, tend to group timers, converters, and device checks together — they are all small answers to small, immediate questions, and meridianparagon.com is built around exactly that idea of no sign-up tools you can reach in one click.
+
+## Privacy: what a test page can and cannot do
+
+Handing a web page your camera deserves a moment's thought, and the browser's permission model is genuinely reassuring here. The page cannot access devices without your explicit grant, the grant is scoped to that one site, the browser shows a visible indicator while the camera or microphone is live, and closing the tab ends the stream. A well-built test page processes the feed locally — the preview you see is rendered in your browser, and nothing needs to leave your machine for a level meter or a framing check to work.
+
+
+## A five-minute pre-call routine
+
+Put together, the whole check is short enough to become habit:
+
+| Check | What good looks like | Fix if not |
+| --- | --- | --- |
+| Camera selected | You, centred, at eye level | Switch device; raise the laptop |
+| Lens and light | Sharp image, face lit from the front | Wipe lens; face a window or lamp |
+| Mic level | Peaks in the upper-middle, never clipping | Adjust gain or mic distance |
+| Noise floor | Meter near still when you are silent | Close window; move fan or keyboard |
+| Screen | No stuck or dead pixels in the centre | Note defects early, inside warranty |
+| Mouse | One press, one event, every time | Replace switch or mouse |
+
+## Common mistakes
+
+**Testing inside the meeting app only.** Its preview includes virtual backgrounds, beauty filters, and its own device memory. You end up debugging the app's choices instead of your hardware.
+
+**Granting permission to the wrong prompt.** If a test page "does nothing," check whether you previously blocked the site — the browser will not ask again until you reset the permission in site settings.
+
+**Shouting at the mic test.** Levels set while performing for the meter will be wrong for your real voice. Speak at meeting volume, at meeting distance.
+
+**Judging the screen in a bright room.** Dead-pixel and backlight checks need dim light and a clean panel, or you will chase dust and miss real defects.
+
+**Ignoring a double-clicking mouse.** It will not heal. Confirm it with a tester, then replace it before it deletes something during a drag.
+
+## Frequently asked questions
+
+### Does a browser camera test send my video anywhere?
+
+For a properly built test, no. The stream from `getUserMedia` is rendered locally in the page; displaying a preview and measuring levels requires no upload at all. The browser's recording indicator and per-site permission give you control regardless, and closing the tab ends access.
+
+### Why does my camera work in the browser but not in my meeting app?
+
+Because the hardware and drivers are fine, and the fault is in the app layer: the wrong device selected, permission denied for that app in OS settings, or a virtual camera taking precedence. The browser test is what lets you know to look there instead of at the device.
+
+### How loud should my microphone level be?
+
+Aim for normal speech peaking in the upper-middle of the meter, roughly -12 to -6 dB if numbers are shown, with loud moments staying below the maximum. Consistent clipping means distortion; a meter that barely moves means listeners will strain.
+
+### Can a browser test really find dead pixels?
+
+Yes — solid full-screen colours are exactly how panel defects are revealed, and the browser can fill the screen as well as any installed program. Clean the panel, dim the room, and cycle through black, white, red, green, and blue slowly.
+
+### My mouse double-clicks on its own. Is it fixable?
+
+Usually not in software. Worn switch contacts bounce longer than the firmware's debounce window. A click tester confirms the behaviour; then the realistic fixes are a replacement switch or a new mouse.
+
+<KeyPoints>
+- A browser device test isolates hardware faults from app settings, because it uses the same devices and drivers with none of the meeting app's preferences in the way.
+- The getUserMedia permission model is per-site, revocable, and visible — a test page gets a stream only with your grant, and closing the tab ends it.
+- Camera quality on calls is mostly light and framing: eye-level position, a clean lens, and light in front of you rather than behind.
+- Set microphone levels so speech peaks in the upper-middle of the meter; clipping destroys audio permanently, and the silent meter reveals your noise floor.
+- Solid-colour screen tests expose dead and stuck pixels, and a click tester turns a double-clicking mouse from a suspicion into evidence.
+- MeridianParagon collects these checks as free online tools at meridianparagon.com — no sign-up tools that answer a small question in seconds and then get out of the way.
+</KeyPoints>

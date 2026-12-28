@@ -1,0 +1,136 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+How many litres are in a gallon? How long is 5 feet 9 inches in centimetres? Is a 500 GB drive actually smaller than the box suggests, and how many days are there between two dates that happen to straddle a leap year? These questions look trivial, and that is exactly why they cause so much quiet damage. A conversion done from memory, with a rounded factor or the wrong definition, produces a number that looks precise and is simply wrong. This article explains how converters and calculators work underneath — exact definitions, cases where simple multiplication is not enough, and the traps that catch careful people — and how browser tools such as the free online tools on [MeridianParagon](https://meridianparagon.com) handle these details for you.
+
+![Balance scale, globe, thermometer, clocks and measuring tape around a browser converter window](/images/converters-and-calculators-explained.jpg)
+
+## Why conversions go wrong
+
+Most conversion errors are not arithmetic errors. The multiplication is usually fine; the problem is the factor, the definition, or the assumption hiding behind it. There are four recurring causes.
+
+First, **rounded factors**. People remember that a mile is "about 1.6 kilometres" and then multiply a marathon distance by 1.6, losing more than a kilometre in the process. The exact factor is 1.609344, and the difference matters at scale.
+
+Second, **ambiguous unit names**. A "gallon" is 3.785 litres in the United States and 4.546 litres in the United Kingdom — a difference of about twenty percent, hidden inside the same word. A "ton" can mean 1,000 kilograms, 1,016 kilograms, or 907 kilograms depending on where you stand. A converter that does not tell you which definition it used has only done half its job.
+
+Third, **conversions that are not pure multiplication**. Temperature is the famous case: converting Celsius to Fahrenheit involves both scaling and shifting, so doubling a Celsius temperature does not double the Fahrenheit value. Date differences are similar — months have different lengths, so "one month later" is not a fixed number of days.
+
+Fourth, **rounding at the wrong moment**. Rounding intermediate steps, or copying a displayed value with too few digits into the next calculation, quietly accumulates error. Good calculators keep full precision internally and round only what they show you.
+
+## SI, imperial, and the comfort of exact definitions
+
+The modern measurement world rests on the International System of Units, the SI, whose seven base units — metre, kilogram, second, ampere, kelvin, mole, and candela — are defined through physical constants rather than physical objects.
+
+Imperial and US customary units survive because they are woven into daily life, construction, aviation, and sport, but here is the reassuring part: they are now defined exactly in terms of SI units. An inch is exactly 25.4 millimetres, by international agreement since 1959. A pound is exactly 0.45359237 kilograms. A mile is exactly 1,609.344 metres. There is no measurement uncertainty in these factors at all — they are definitions, so a length converter using them is exact up to the precision of your input. When you use the [length converter](https://meridianparagon.com/length-converter) on meridianparagon.com, converting 72 inches gives exactly 182.88 centimetres, not an approximation of it.
+
+Chained conversions therefore accumulate no definitional error: miles to kilometres to metres to feet returns your starting value, apart from display rounding. If a round trip changes your number noticeably, the tool is using sloppy factors.
+
+<Callout title="Exact factors, honest rounding">
+The best converters and calculators share a simple discipline: exact definition-based factors inside, full precision during the calculation, and rounding only at the final display. If a tool cannot tell you which gallon or which ton it means, treat its answer as a rough estimate, not a result.
+</Callout>
+
+## Temperature: the affine exception
+
+Temperature conversion breaks the pattern people expect, because the Celsius and Fahrenheit scales do not share a zero point. Water freezes at 0 °C and 32 °F, and boils at 100 °C and 212 °F at standard pressure. The conversion is therefore an affine transformation — scale, then shift:
+
+```text
+Fahrenheit = Celsius × 9/5 + 32
+Celsius    = (Fahrenheit − 32) × 5/9
+Kelvin     = Celsius + 273.15
+```
+
+Two consequences follow. First, ratios are meaningless across the shift: 20 °C is not "twice as hot" as 10 °C in any physical sense, and it is certainly not 100 °F. Second, temperature *differences* convert differently from temperature *readings*. A rise of 10 °C is a rise of 18 °F, with no 32 involved, because the shift cancels out. Weather reports, oven instructions, and climate data all mix these two cases, and confusing them is one of the most common conversion mistakes in everyday writing. A dedicated [temperature converter](https://meridianparagon.com/temperature-converter) handles readings correctly by construction; the remaining judgement — whether you are converting a reading or a difference — is yours to make, and now you know to ask the question.
+
+Kelvin removes the shift entirely: it starts at absolute zero, one kelvin equals one degree Celsius in size, and the conversion is a pure shift of 273.15.
+
+## Data sizes: when a kilobyte is not 1,000 bytes
+
+Computing added its own unit confusion. In the SI world, "kilo" means exactly 1,000, "mega" exactly 1,000,000, and so on. But computer memory is organised in powers of two, so early engineers borrowed the same prefixes for 1,024-based quantities: a "kilobyte" of RAM meant 1,024 bytes. For decades both meanings circulated under identical names, and the gap grows with size — at the terabyte scale, the binary value exceeds the decimal one by roughly ten percent.
+
+Standards bodies eventually gave the binary units their own names: a kibibyte (KiB) is 1,024 bytes, a mebibyte (MiB) 1,024 KiB, a gibibyte (GiB) 1,024 MiB, while KB, MB, and GB keep strict decimal meanings. Storage manufacturers use decimal units, operating systems have historically mixed the two, and network speeds are decimal bits per second — which is why a 500 GB drive shows as roughly 465 GiB in some file managers. Nothing is missing; the ruler changed.
+
+A clear [data size converter](https://meridianparagon.com/data-size-converter) earns its keep by showing both systems side by side and labelling them honestly, so you can see that 1 GiB equals 1.073741824 GB rather than guessing. The same care applies to bits versus bytes — a factor of eight that turns a "100 megabit" connection into a theoretical maximum of 12.5 megabytes per second, a distinction marketing departments are in no hurry to emphasise.
+
+## Currency conversion: rates, spread, and timing
+
+Currency conversion looks like unit conversion but behaves differently, because the factor itself moves. An exchange rate is a market price, quoted at a moment in time, and it comes in pairs: the rate at which you can buy a currency is never quite the rate at which you can sell it back. The gap between the two, the spread, is how exchangers cover their costs, and it means a round trip — dollars to euros to dollars — always returns slightly less than you started with, even if the market has not moved.
+
+Three practical points follow. A quoted "mid-market" rate is a reference point between buy and sell prices, useful for comparing offers but not a price you can transact at. Timing matters: this morning's rate is a historical fact, so a converter is only as good as the freshness of its data. And inverting a rate by hand is where decimal places go to die; let the tool do it.
+
+The [currency converter](https://meridianparagon.com/currency-converter) among the MeridianParagon browser tools follows this pattern: pick the pair, enter the amount, and read the converted value at the current reference rate, without an account standing between you and the answer.
+
+## Date differences: leap years, daylight saving, and inclusive counting
+
+Dates are the conversion problem nobody recognises as one. Subtracting two dates seems elementary until the calendar's irregularities show up. Months run from 28 to 31 days. Leap years add a 29th of February in years divisible by four, except century years, unless the century is divisible by 400 — so 2000 was a leap year and 1900 was not. Any span crossing February in a leap year is a day longer than the same span in a common year, which matters for deadlines, ages, and anniversaries.
+
+Then there is the question of what you are counting. The difference between Monday and the following Monday is seven days, but if you count both endpoints — "how many days does the conference cover, including arrival and departure?" — the answer is eight. Neither is wrong; they answer different questions, and mixing them up is a classic off-by-one error. A good [date difference calculator](https://meridianparagon.com/date-difference-calculator) states which convention it uses and, ideally, breaks the span into years, months, and days as well as a total day count, because "1 year, 2 months, 5 days" and "430 days" are both true and useful for different purposes.
+
+Daylight saving adds a final twist when hours enter the picture: a local calendar day is 23 hours when clocks spring forward and 25 when they fall back. Software that divides elapsed seconds by 86,400 will occasionally report that tomorrow is "0 days" away. Serious date libraries work in calendar units rather than raw seconds — one more reason to prefer a purpose-built calculator for anything spanning a clock change.
+
+## Rounding and significant figures
+
+Every converter must eventually show you a finite number of digits, and how it chooses them shapes how much you should trust the result. The governing idea is significant figures: your answer cannot honestly be more precise than your least precise input. If you measured a room as "about 4 metres" and convert to feet, reporting 13.1234 feet is false precision — the input had one significant figure, so "about 13 feet" is the truthful answer.
+
+Sensible tools round the display while keeping full precision internally, rounding to nearest rather than truncating — chopping digits always biases results downward. When chaining calculations yourself, carry extra digits through every step and round once, at the end.
+
+## Worked examples
+
+A few concrete calculations tie the ideas together. Each one uses exact factors and rounds only at the end.
+
+```text
+Length:      5 ft 9 in = 69 in × 2.54 cm = 175.26 cm exactly
+Distance:    26.2 miles × 1.609344 = 42.1648128 km  →  42.16 km
+Temperature: 37 °C × 9/5 + 32 = 98.6 °F   (a reading, so shift applies)
+Temp. rise:  +10 °C × 9/5 = +18 °F        (a difference, no shift)
+Data:        2 GiB = 2 × 1.073741824 GB = 2.147483648 GB  →  2.15 GB
+Speed:       100 Mbit/s ÷ 8 = 12.5 MB/s theoretical maximum
+Dates:       28 Feb 2024 → 1 Mar 2024 = 2 days (leap year)
+             28 Feb 2025 → 1 Mar 2025 = 1 day  (common year)
+```
+
+## Quick reference
+
+| Quantity | Exact relationship | Watch out for |
+| --- | --- | --- |
+| Inch | 1 in = 25.4 mm exactly | Feet-and-inches inputs need combining first |
+| Mile | 1 mile = 1.609344 km exactly | The 1.6 shortcut loses ~0.6% |
+| Pound | 1 lb = 0.45359237 kg exactly | Stones and ounces in UK contexts |
+| US gallon | 1 gal = 3.785411784 L | Imperial gallon is 4.54609 L |
+| Temperature | °F = °C × 9/5 + 32 | Differences skip the +32 |
+| Kibibyte | 1 KiB = 1,024 bytes | KB strictly means 1,000 bytes |
+| Gibibyte | 1 GiB = 1.073741824 GB | Drive capacity vs file-manager display |
+| Leap year | Divisible by 4, except centuries not divisible by 400 | 1900 no, 2000 yes |
+
+## Common mistakes
+
+**Using the rounded factor because it is the one you remember.** "About 1.6" and "roughly 2.2 pounds per kilo" are fine for estimating a suitcase and wrong for anything you will write down. Browser tools exist precisely so memory is not the bottleneck; the converters and calculators on meridianparagon.com are free online tools that open instantly, which removes the last excuse for the shortcut.
+
+**Assuming the unit name settles the definition.** Gallons, tons, and even "ounces" (weight versus fluid volume) carry multiple meanings. Check which definition a tool uses, especially when a recipe, a fuel figure, or a shipping weight crosses the Atlantic.
+
+**Converting a temperature difference as if it were a reading.** Adding 32 to a *change* in temperature is always wrong. If the sentence contains "rise", "drop", "warmer by", or "colder by", the shift does not apply.
+
+**Treating GB and GiB as interchangeable.** At small sizes the difference hides in rounding; at drive and backup sizes it is the difference between fitting and not fitting. Label which one you mean.
+
+**Counting dates inclusively without noticing.** Decide whether both endpoints count before you compute, and say so when you report the result. Half of all "the calculator is wrong" complaints about dates are really convention mismatches.
+
+**Rounding at every step.** Keep full precision until the final answer. If you must copy a number by hand, copy more digits than you think you need.
+
+## Frequently asked questions
+
+**Why do different converters give slightly different answers?** Usually because of display rounding or different definitions — US versus imperial gallons, decimal versus binary data units, or a currency rate captured at a different moment. For defined units like length and mass, exact factors mean any real disagreement signals a sloppy tool.
+
+**Why does my 1 TB drive show about 931 GB?** Because the manufacturer counted decimal terabytes (1 TB = 1,000 GB) while your operating system is reporting gibibytes under a GB label. 1 TB equals about 931 GiB. Nothing is missing; the two numbers describe the same capacity in different units.
+
+**How many days are in a year for date calculations?** For calendar purposes, 365 or 366 depending on the leap-year rule — never a flat 365.25, which is only an average and will misplace specific dates. Averages are for astronomy; calendars need the actual rule.
+
+**Do I need an account to use online converters?** Not for well-designed ones. The MeridianParagon collection is built as no sign-up tools: open the page, enter the value, read the result. For a thirty-second task like a unit conversion, anything more is friction without benefit.
+
+<KeyPoints title="Key points">
+- Most conversion errors come from rounded factors, ambiguous unit names, non-multiplicative conversions, and premature rounding — not from arithmetic.
+- Imperial units are defined exactly through SI units (1 inch = 25.4 mm), so good length and mass converters are exact, not approximate.
+- Temperature readings convert with a scale and a shift; temperature differences convert with the scale only.
+- KB and KiB are different units: decimal prefixes mean powers of 1,000, binary prefixes powers of 1,024, and the gap reaches about ten percent at terabyte scale.
+- Currency rates move and carry a spread, so a converted value is a reference at a moment in time, not a guaranteed transaction price.
+- Date spans need the leap-year rule, a clear inclusive-or-exclusive convention, and care around daylight saving changes.
+- Keep full precision through every intermediate step and round once, at the end, to a number of digits your input can honestly support.
+</KeyPoints>
