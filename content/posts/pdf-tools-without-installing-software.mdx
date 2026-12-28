@@ -1,0 +1,134 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+A PDF arrives in your inbox and immediately asks for work. Two reports need to become one file before a meeting. A contract needs a signature page removed, then sent on. A scanned form refuses to give up its text, so nothing in it can be searched or copied. None of these jobs is difficult, yet for years each one seemed to require installing a large desktop application, creating an account, or accepting a trial that expired just as the deadline approached.
+
+That assumption no longer holds. Modern browser tools can merge, split, reorder, compress, sign, watermark, and convert PDFs in a tab. This is the idea behind MeridianParagon at [meridianparagon.com](https://meridianparagon.com): practical PDF tools alongside image tools and developer tools, as free online tools and no sign-up tools you open, use, and close. To use them well, it helps to understand what a PDF actually is.
+
+![PDF pages being merged, split, reordered and signed inside a web browser window](/images/pdf-tools-without-installing-software.jpg)
+
+## What a PDF really contains
+
+PDF stands for Portable Document Format, and the word portable is the key to its design. A PDF is not a picture of a page, and it is not quite a document in the word-processor sense either. It is closer to a small program that describes how to draw pages: place this text in this font at these coordinates, draw this rectangle, paint this image, clip everything to this region. A viewer executes those instructions, which is why the same file looks identical on a phone, a laptop, and a printer.
+
+Inside the file, everything is built from numbered objects. An object might be a dictionary describing a page, a stream containing drawing commands, a font definition, an image, or a piece of metadata. Objects refer to each other by number, forming a tree: a catalogue points to a pages object, which points to individual page objects, which point to their content streams and resources. At the end of the file sits a cross-reference table, usually called the xref, which records the exact byte offset of every object. That table is what lets a viewer open a five-hundred-page document instantly and jump straight to page 412 without reading everything before it.
+
+A simplified fragment looks like this:
+
+```text
+12 0 obj
+<< /Type /Page
+   /Parent 3 0 R
+   /MediaBox [0 0 595 842]
+   /Contents 13 0 R
+   /Resources << /Font << /F1 8 0 R >> >> >>
+endobj
+
+13 0 obj
+<< /Length 64 >>
+stream
+BT /F1 24 Tf 72 760 Td (Quarterly Report) Tj ET
+endstream
+endobj
+```
+
+The numbers matter. `12 0 obj` begins object twelve, `/Parent 3 0 R` means "the parent is object three," and the stream between `stream` and `endstream` holds operators such as `BT` for begin text and `Tj` for show text. Almost every PDF operation, from merging to watermarking, is really an exercise in rewriting this object graph carefully so that all the references still resolve and the xref table points to the right places.
+
+<Callout title="Why PDFs resist editing">
+A word processor stores paragraphs, headings, and flow. A PDF stores final positions. Text is often stored as glyphs placed one line or even one word at a time, with no record of where a paragraph begins or ends. That is perfect for faithful display and awkward for reflow, which is why editing a PDF feels different from editing the document it came from.
+</Callout>
+
+## Born-digital versus scanned: two different animals
+
+The single most useful distinction in PDF work is between born-digital files and scanned files. A born-digital PDF was exported from software: a word processor, a browser, a design tool, a reporting system. Its text is real text, stored as characters with fonts, so it can be selected, searched, copied, and read aloud by assistive technology. A scanned PDF, by contrast, contains photographs of pages. The words you see are pixels, not characters. Searching finds nothing, copying produces nothing, and the file is usually much larger.
+
+## Merging and splitting without breaking the file
+
+Merging sounds trivial: take the pages of file A, then the pages of file B. Underneath, the tool must renumber objects so the two files do not collide, merge shared resources such as fonts, rebuild the page tree, and regenerate the xref. Done properly, the result is a clean single document. Done carelessly, you get duplicate fonts, broken bookmarks, or a file that opens in one viewer and errors in another.
+
+Splitting is the mirror image. Sometimes you want a range of pages as a separate document; sometimes you want one file per page; sometimes you only need the appendix. The [Extract PDF Pages](https://meridianparagon.com/extract-pdf-pages) tool on MeridianParagon covers the common case of pulling selected pages into a new file while leaving the original untouched, which is exactly the right habit: never destroy the source until the output has been checked. For finer control, [Organize PDF](https://meridianparagon.com/organize-pdf) lets you reorder, rotate, and remove pages visually, which is far safer than guessing page numbers from memory, especially with documents where the printed page numbers differ from the PDF page order because of a cover sheet.
+
+## Compression and the quality trade-off
+
+Large PDFs are usually large for one reason: images. A single uncompressed scanned page can outweigh hundreds of pages of text. Compression tools attack this in several ways at once. They can recompress images with more efficient encodings, downsample images that contain far more resolution than the page can display, subset fonts so only the glyphs actually used are embedded, and remove duplicated objects and unused metadata.
+
+The trade-off is quality. Reducing a 300 DPI scan to 200 DPI is often invisible on screen; at 100 DPI small text turns fuzzy. Lossy compression suits photographs but smears line art, charts, and text rendered as images. Compress in steps and inspect the page with the smallest text, not the cover.
+
+| Operation | What changes underneath | Main risk to check |
+|---|---|---|
+| Merge | Object renumbering, new page tree | Broken bookmarks, duplicate fonts |
+| Split / extract | Subset of pages, new xref | Missing linked pages, wrong range |
+| Compress | Image recompression, font subsetting | Blurry scans, smeared charts |
+| OCR | Invisible text layer added | Misread numbers, wrong reading order |
+| Watermark | Extra content drawn on each page | Covering text, uneven placement |
+| Convert to image | Pages rendered to pixels | Resolution too low for later use |
+
+## Signing, stamping, and watermarking
+
+Signing a PDF covers two quite different things, and confusing them causes real problems. The first is placing a visual signature: an image of your handwriting, or typed text in a script font, drawn onto the page. This is convenient and widely accepted for everyday paperwork, but it proves little, since anyone can paste the same image. The second is a cryptographic digital signature, where the document is hashed and signed with a private key, so any later change is detectable and the signer's identity can be verified against a certificate. Regulated industries, government filings, and high-value contracts often require the second kind.
+
+Whichever kind you use, sign last: merging or compressing afterwards can invalidate a cryptographic signature or displace a visual one. The same applies to watermarks. A mark such as "DRAFT" is extra content drawn over or under each page, and the [Watermark PDF](https://meridianparagon.com/watermark-pdf) tool adds that layer consistently. Test opacity on a dense page, since a watermark behind a scanned page, which is an opaque image, may vanish entirely.
+
+## OCR: giving scanned pages a text layer
+
+Optical character recognition turns pixels into characters. Modern OCR engines first analyse the page layout, separating columns, headings, tables, and images, then recognise characters using models trained on enormous amounts of text, and finally use language knowledge to choose between plausible readings. The output is typically embedded back into the PDF as an invisible text layer positioned over the image, so the page looks unchanged but becomes searchable, selectable, and accessible.
+
+The [OCR PDF](https://meridianparagon.com/ocr-pdf) workflow is where scanned archives become genuinely useful: contracts that can be searched by clause, receipts that can be copied into a spreadsheet, research papers that a screen reader can navigate. Quality depends heavily on the input. Straight, high-contrast scans at 300 DPI recognise well. Skewed photographs with shadows, handwriting, and faded fax output do not, and the errors concentrate exactly where you least want them: digits, dates, account numbers, and names, because the language model cannot correct a number the way it corrects a word. Treat OCR output as a draft for anything that matters, and spot-check figures against the image.
+
+## Converting PDFs to images and back
+
+Sometimes the destination is not a document at all. A slide needs a chart from a report. A web page needs a preview of a form. A messaging app handles images more gracefully than attachments. Rendering pages to images is the answer, and [PDF to Image](https://meridianparagon.com/pdf-to-image) handles that conversion page by page. The decision that matters is resolution. At 150 DPI a page is fine for screens and slides. At 300 DPI it prints crisply and OCRs reliably, at roughly four times the file size. Choosing PNG preserves sharp edges for text and diagrams; JPEG is smaller for photographic pages but introduces artefacts around lettering.
+
+Going the other way, images to PDF, is equally common for receipts and photographed signed pages. Straighten, crop, and rotate first, then assemble, which is where having image tools beside your PDF tools earns its keep.
+
+## Accessibility is part of quality
+
+A PDF that only works visually excludes some readers and fails many institutional requirements. Accessible PDFs carry structure tags that identify headings, lists, tables, and reading order, alternative text for meaningful images, and real text rather than pictures of text. Born-digital exports usually include much of this automatically, provided the source document used proper heading styles. Scanned files have none of it until OCR and tagging are applied.
+
+## A sensible browser-based workflow
+
+Put together, a reliable routine looks like this. Start from the original and keep it unchanged. Organise pages first, removing blanks and fixing rotation. Merge or extract as needed. Run OCR on scanned material before anything that depends on text. Add watermarks and signatures near the end, signing truly last. Compress only at the point of sending, keeping an uncompressed master for the archive. Finally, open the result and check the first page, a middle page, and every page you touched.
+
+Because MeridianParagon keeps its PDF tools, image tools, and developer tools together at meridianparagon.com as free online tools with no sign-up step, moving between stages needs no installs or accounts: open the tool, do the step, move on.
+
+## Common mistakes
+
+- **Editing the only copy.** Always keep the original until the output is verified; extraction and merging should produce new files, not overwrite sources.
+- **Compressing before archiving.** Compression discards image detail permanently. Archive the master, compress the copy you send.
+- **Signing, then modifying.** Any later merge, reorder, or compression can invalidate a cryptographic signature or displace a visual one.
+- **Trusting OCR numbers blindly.** Words get corrected by context; digits do not. Verify amounts, dates, and identifiers against the page image.
+- **Rendering images at screen resolution for print.** A page converted at 96 DPI will look soft on paper and OCR poorly later.
+- **Forgetting the cover sheet offset.** Printed page numbers and PDF page positions often differ by one or two; check visually before extracting a range.
+- **Watermarking over dense content.** Test opacity and placement on the busiest page, not the title page.
+
+## Frequently asked questions
+
+### Can browser tools really handle large PDFs?
+
+Yes, within reason. Modern browsers have generous memory limits and fast JavaScript engines, and the object-graph rewriting behind merging and splitting is not computationally heavy. Very large scanned files are the main constraint, and compressing or splitting them first usually resolves it.
+
+### Is a visual signature legally the same as a digital signature?
+
+No. A visual signature is an image placed on the page. A cryptographic digital signature binds identity to the document's contents and reveals later tampering. Which one you need depends on the document, the counterparty, and local rules, so check requirements for anything formal.
+
+### Why does copied text from a PDF come out in the wrong order?
+
+Because a PDF stores positioned glyphs, not paragraphs. Multi-column layouts, headers, footers, and tables can interleave when a tool reconstructs reading order. Well-tagged born-digital files copy cleanly; untagged or scanned files often need OCR with layout analysis.
+
+### What resolution should I scan at for OCR?
+
+Around 300 DPI, straight and high contrast, is the reliable standard. Higher resolutions help with very small print but grow files quickly; lower resolutions cost accuracy, especially on digits and punctuation.
+
+### Do I need separate tools for images and PDFs?
+
+Often the jobs chain together: straighten a photographed page, assemble images into a PDF, extract a page as an image for a slide. Keeping PDF tools and image tools in one place, as MeridianParagon does, simply removes friction from that chain.
+
+<KeyPoints>
+- A PDF is a program for drawing pages, built from numbered objects with a cross-reference table, which is why it displays identically everywhere but resists reflow-style editing.
+- Born-digital PDFs contain real text; scanned PDFs contain pictures of text, and that distinction explains most search, copy, and conversion surprises.
+- Merge, split, and organise on copies, check the seams, and keep the original until the output is verified.
+- Compression trades image quality for size, so archive an uncompressed master and compress only the copy you send.
+- Sign last: later modifications can invalidate cryptographic signatures, and visual signatures are not a substitute where verified identity is required.
+- OCR adds an invisible text layer to scans, making them searchable and accessible, but figures and identifiers still need human checking.
+- MeridianParagon brings PDF tools, image tools, and developer tools together at meridianparagon.com as free online tools and no sign-up tools, so each step of the workflow is one tab away.
+</KeyPoints>
