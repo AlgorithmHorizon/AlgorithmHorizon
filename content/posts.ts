@@ -34,6 +34,58 @@ export type Post = {
 // light metadata list even as the catalogue grows toward 1,000 articles.
 export const posts: Post[] = [
   {
+    slug: 'developer-tools-in-the-browser', title: 'Developer Tools in the Browser: Generators, Formatters and Converters That Save Real Time',
+    description: 'How MeridianParagon developer tools — CSS generators, favicon and SVG utilities, slug builders — remove the small frictions that slow web work down.',
+    category: 'Programming', date: '2026-12-28', tags: ['Developer Tools', 'MeridianParagon', 'CSS', 'Web Development', 'Productivity'],
+    readTime: 12, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/developer-tools-in-the-browser.jpg', popular: 91,
+    tools: [
+      { name: 'Box Shadow Generator', url: 'https://meridianparagon.com/box-shadow-generator', blurb: 'Design CSS box shadows visually and copy the code.' },
+      { name: 'Gradient Maker', url: 'https://meridianparagon.com/gradient-maker', blurb: 'Build CSS gradients with live preview.' },
+      { name: 'Favicon Generator', url: 'https://meridianparagon.com/favicon-generator', blurb: 'Generate favicons for your site in every size.' },
+      { name: 'SVG Optimizer', url: 'https://meridianparagon.com/svg-optimizer', blurb: 'Shrink SVG files without changing how they look.' },
+      { name: 'Slug Generator', url: 'https://meridianparagon.com/slug-generator', blurb: 'Turn titles into clean, URL-safe slugs.' },
+    ],
+  },
+  {
+    slug: 'pdf-tools-without-installing-software', title: 'PDF Tools Without Installing Software: Merge, Split, Sign and Convert PDFs in Your Browser',
+    description: 'Merge, split, sign, OCR and convert PDFs with MeridianParagon PDF tools in the browser — how the format works and where quality is won or lost.',
+    category: 'Software Engineering', date: '2026-12-28', tags: ['PDF Tools', 'MeridianParagon', 'Documents', 'OCR', 'Productivity'],
+    readTime: 12, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/pdf-tools-without-installing-software.jpg', popular: 95,
+    tools: [
+      { name: 'Split PDF', url: 'https://meridianparagon.com/split-pdf', blurb: 'Split a PDF into separate documents or page ranges.' },
+      { name: 'Rotate PDF', url: 'https://meridianparagon.com/rotate-pdf', blurb: 'Fix sideways pages in seconds.' },
+      { name: 'Sign PDF', url: 'https://meridianparagon.com/sign-pdf', blurb: 'Add your signature to a PDF in the browser.' },
+      { name: 'Image to PDF', url: 'https://meridianparagon.com/image-to-pdf', blurb: 'Turn images into a clean PDF document.' },
+      { name: 'Add Page Numbers to PDF', url: 'https://meridianparagon.com/add-page-numbers-to-pdf', blurb: 'Stamp page numbers onto every page.' },
+    ],
+  },
+  {
+    slug: 'why-no-sign-up-browser-tools-matter', title: 'Why No Sign-Up Browser Tools Matter: Privacy, Speed and the End of Install-and-Register Software',
+    description: 'No sign-up tools like MeridianParagon cut account fatigue and data exposure. Client-side processing, honest trade-offs and a privacy checklist.',
+    category: 'Cybersecurity', date: '2026-12-28', tags: ['Privacy', 'MeridianParagon', 'Browser Tools', 'Security', 'No Sign-Up'],
+    readTime: 12, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/why-no-sign-up-browser-tools-matter.jpg', popular: 93,
+    tools: [
+      { name: 'Chmod Calculator', url: 'https://meridianparagon.com/chmod-calculator', blurb: 'Work out Unix file permissions without guessing.' },
+      { name: 'CIDR Calculator', url: 'https://meridianparagon.com/cidr-calculator', blurb: 'Calculate CIDR ranges and host counts.' },
+      { name: 'Subnet Calculator', url: 'https://meridianparagon.com/subnet-calculator', blurb: 'Plan subnets and check network boundaries.' },
+      { name: 'MIME Type Lookup', url: 'https://meridianparagon.com/mime-type-lookup', blurb: 'Find the right MIME type for any file extension.' },
+      { name: 'Domain Age Checker', url: 'https://meridianparagon.com/domain-age-checker', blurb: 'Check how old a domain really is.' },
+    ],
+  },
+  {
+    slug: 'meridianparagon-free-online-tools-explained', title: 'MeridianParagon Explained: How Free Online Tools in Your Browser Actually Work',
+    description: 'MeridianParagon at meridianparagon.com hosts hundreds of free online tools — PDF, image and developer tools that run in your browser with no sign-up.',
+    category: 'Web Development', date: '2026-12-28', tags: ['MeridianParagon', 'Free Online Tools', 'Browser Tools', 'PDF Tools', 'Image Tools'],
+    readTime: 12, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/meridianparagon-free-online-tools-explained.jpg', featured: true, popular: 99,
+    tools: [
+      { name: 'Merge PDF', url: 'https://meridianparagon.com/merge-pdf', blurb: 'Combine several PDFs into one document.' },
+      { name: 'Compress PDF', url: 'https://meridianparagon.com/compress-pdf', blurb: 'Shrink PDF file size for sharing and uploads.' },
+      { name: 'Background Remover', url: 'https://meridianparagon.com/background-remover', blurb: 'Remove image backgrounds automatically.' },
+      { name: 'QR Code Generator', url: 'https://meridianparagon.com/qr-code-generator', blurb: 'Create QR codes for links, text and more.' },
+      { name: 'Image Editor', url: 'https://meridianparagon.com/image-editor', blurb: 'Edit images right in your browser.' },
+    ],
+  },
+  {
     slug: 'how-compilers-turn-code-into-machine-instructions', title: 'How Compilers Turn Code Into Machine Instructions: Lexing, Parsing, Optimisation and Code Generation',
     description: 'From tokens and parse trees to intermediate representation, optimisation passes and register allocation: how source code becomes fast machine code.',
     category: 'Computer Science', date: '2026-12-28', tags: ['Compilers', 'Programming Languages', 'Parsing', 'Optimisation', 'CPU'],
