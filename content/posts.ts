@@ -34,6 +34,58 @@ export type Post = {
 // light metadata list even as the catalogue grows toward 1,000 articles.
 export const posts: Post[] = [
   {
+    slug: 'how-compilers-turn-code-into-machine-instructions', title: 'How Compilers Turn Code Into Machine Instructions: Lexing, Parsing, Optimisation and Code Generation',
+    description: 'From tokens and parse trees to intermediate representation, optimisation passes and register allocation: how source code becomes fast machine code.',
+    category: 'Computer Science', date: '2026-12-28', tags: ['Compilers', 'Programming Languages', 'Parsing', 'Optimisation', 'CPU'],
+    readTime: 12, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/how-compilers-turn-code-into-machine-instructions.jpg', popular: 94,
+    tools: [
+      { name: 'Code Beautifier', url: 'https://meridianparagon.com/code-beautifier', blurb: 'Format messy code so its structure is easy to read.' },
+      { name: 'CSS HTML JS Formatter', url: 'https://meridianparagon.com/css-html-js-formatter', blurb: 'Pretty-print web code in the browser.' },
+      { name: 'Regex Generator', url: 'https://meridianparagon.com/regex-generator', blurb: 'Build regular expressions like the ones lexers use.' },
+      { name: 'String Escape / Unescape', url: 'https://meridianparagon.com/string-escape-unescape', blurb: 'Escape and unescape string literals safely.' },
+      { name: 'Unicode ASCII Converter', url: 'https://meridianparagon.com/unicode-ascii-converter', blurb: 'See the character codes behind your source text.' },
+    ],
+  },
+  {
+    slug: 'how-recommendation-systems-predict-what-you-want', title: 'How Recommendation Systems Predict What You Want: Collaborative Filtering, Embeddings and Ranking',
+    description: 'Signals, collaborative filtering, embeddings, candidate generation and ranking explained — plus cold start, feedback loops and honest evaluation.',
+    category: 'Artificial Intelligence', date: '2026-12-28', tags: ['Recommendation Systems', 'Machine Learning', 'Embeddings', 'Ranking', 'AI'],
+    readTime: 12, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/how-recommendation-systems-predict-what-you-want.jpg', popular: 98,
+    tools: [
+      { name: 'Standard Deviation Calculator', url: 'https://meridianparagon.com/standard-deviation-calculator', blurb: 'Measure spread in ratings and scores.' },
+      { name: 'Percentage Calculator', url: 'https://meridianparagon.com/percentage-calculator', blurb: 'Work out click-through and conversion percentages.' },
+      { name: 'Scientific Calculator', url: 'https://meridianparagon.com/scientific-calculator', blurb: 'Check the maths behind scoring formulas.' },
+      { name: 'Ratio Calculator', url: 'https://meridianparagon.com/ratio-calculator', blurb: 'Compare engagement ratios between items.' },
+      { name: 'Random Number Generator', url: 'https://meridianparagon.com/random-number-generator', blurb: 'Generate random picks for exploration experiments.' },
+    ],
+  },
+  {
+    slug: 'web-application-security-xss-csrf-and-sql-injection', title: 'Web Application Security Explained: XSS, CSRF, SQL Injection and How to Stop Them',
+    description: 'How SQL injection, cross-site scripting and CSRF actually work, and the parameterised queries, encoding, tokens and headers that stop them.',
+    category: 'Cybersecurity', date: '2026-12-28', tags: ['Web Security', 'XSS', 'CSRF', 'SQL Injection', 'OWASP'],
+    readTime: 12, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/web-application-security-xss-csrf-and-sql-injection.jpg', popular: 96,
+    tools: [
+      { name: 'Htaccess Generator', url: 'https://meridianparagon.com/htaccess-generator', blurb: 'Generate server rules and security settings.' },
+      { name: 'EXIF Viewer & Remover', url: 'https://meridianparagon.com/exif-viewer-remover', blurb: 'Inspect and strip hidden metadata from images.' },
+      { name: 'User Agent Detector', url: 'https://meridianparagon.com/user-agent-detector', blurb: 'See what your browser reveals to every site.' },
+      { name: 'What Is My IP', url: 'https://meridianparagon.com/what-is-my-ip', blurb: 'Check the IP address sites see for you.' },
+      { name: 'ASN Lookup', url: 'https://meridianparagon.com/asn-lookup', blurb: 'Look up the network behind an IP address.' },
+    ],
+  },
+  {
+    slug: 'how-digital-image-compression-works', title: 'How Digital Image Compression Works: Pixels, JPEG, PNG, WebP and AVIF Explained',
+    description: 'Raw pixel maths, lossy versus lossless compression, the JPEG pipeline, and how to choose between PNG, WebP and AVIF for the web.',
+    category: 'Computer Science', date: '2026-12-28', tags: ['Image Compression', 'JPEG', 'WebP', 'AVIF', 'Web Performance'],
+    readTime: 11, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/how-digital-image-compression-works.jpg', popular: 92,
+    tools: [
+      { name: 'Image Compressor', url: 'https://meridianparagon.com/image-compressor', blurb: 'Shrink image file size right in the browser.' },
+      { name: 'Image Resizer', url: 'https://meridianparagon.com/image-resizer', blurb: 'Resize images to the dimensions you actually need.' },
+      { name: 'JPG to WebP', url: 'https://meridianparagon.com/jpg-to-webp', blurb: 'Convert JPEG photos to the smaller WebP format.' },
+      { name: 'PNG to JPG', url: 'https://meridianparagon.com/png-to-jpg', blurb: 'Turn heavy PNG files into compact JPEGs.' },
+      { name: 'Image Cropper', url: 'https://meridianparagon.com/image-cropper', blurb: 'Crop images before compressing them for the web.' },
+    ],
+  },
+  {
     slug: 'retrieval-augmented-generation-explained', title: 'Retrieval-Augmented Generation Explained: Grounding AI Answers in Real Documents',
     description: 'How chunking, embeddings, hybrid search and reranking ground AI answers in real documents — and where RAG still fails.',
     category: 'Artificial Intelligence', date: '2026-12-28', tags: ['RAG', 'LLM', 'Embeddings', 'Vector Search', 'AI'],
