@@ -1,5 +1,5 @@
 :HL["/AlgorithmHorizon/_next/static/chunks/11kdy60_r-8af.css","style"]
 :HL["https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap","style"]
-:HL["/AlgorithmHorizon/images/how-large-language-models-work.jpg","image",{"fetchPriority":"high"}]
+:HL["/AlgorithmHorizon/images/meridianparagon-free-online-tools-explained.jpg","image",{"fetchPriority":"high"}]
 1:[["children",{"s":"__PAGE__","h":160}]]
-0:{"b":"UK401cNjXVkUEW1gVL-7X","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"v2bLTuZsd97FVy4_JFN4o","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
