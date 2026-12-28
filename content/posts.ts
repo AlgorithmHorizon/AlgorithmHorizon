@@ -34,6 +34,58 @@ export type Post = {
 // light metadata list even as the catalogue grows toward 1,000 articles.
 export const posts: Post[] = [
   {
+    slug: 'test-your-devices-in-the-browser', title: 'Test Your Devices in the Browser: Camera, Microphone, Mouse and Screen Checks Before the Call Starts',
+    description: 'Use MeridianParagon browser tools to test your camera, microphone, mouse and screen before a call — how browser device access works and what each check proves.',
+    category: 'Systems & Networks', date: '2026-12-28', tags: ['Device Testing', 'MeridianParagon', 'Browser Tools', 'Webcam', 'Microphone'],
+    readTime: 12, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/test-your-devices-in-the-browser.jpg', popular: 89,
+    tools: [
+      { name: 'Stopwatch', url: 'https://meridianparagon.com/stopwatch', blurb: 'Time anything precisely in a browser tab.' },
+      { name: 'Countdown Timer', url: 'https://meridianparagon.com/countdown-timer', blurb: 'Count down to a deadline or a break.' },
+      { name: 'Pomodoro Timer', url: 'https://meridianparagon.com/pomodoro-timer', blurb: 'Work in focused intervals with timed breaks.' },
+      { name: 'Typing Speed Test', url: 'https://meridianparagon.com/typing-speed-test', blurb: 'Measure your typing speed and accuracy.' },
+      { name: 'Sound Level Meter', url: 'https://meridianparagon.com/sound-level-meter', blurb: 'Check how loud your surroundings really are.' },
+    ],
+  },
+  {
+    slug: 'converters-and-calculators-explained', title: 'Converters and Calculators Explained: Units, Currencies, Data Sizes and Dates Without the Guesswork',
+    description: 'How MeridianParagon converters handle units, currencies, data sizes and dates — exact definitions, rounding, and the mistakes that quietly change answers.',
+    category: 'Computer Science', date: '2026-12-28', tags: ['Converters', 'MeridianParagon', 'Calculators', 'Units', 'Free Online Tools'],
+    readTime: 12, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/converters-and-calculators-explained.jpg', popular: 92,
+    tools: [
+      { name: 'Weight Converter', url: 'https://meridianparagon.com/weight-converter', blurb: 'Convert between kilograms, pounds, ounces and more.' },
+      { name: 'Speed Converter', url: 'https://meridianparagon.com/speed-converter', blurb: 'Move between km/h, mph, knots and m/s.' },
+      { name: 'Area Converter', url: 'https://meridianparagon.com/area-converter', blurb: 'Convert square metres, acres, hectares and feet.' },
+      { name: 'Volume Converter', url: 'https://meridianparagon.com/volume-converter', blurb: 'Convert litres, gallons, cups and millilitres.' },
+      { name: 'Time Zone Converter', url: 'https://meridianparagon.com/time-zone-converter', blurb: 'See what time it is anywhere in the world.' },
+    ],
+  },
+  {
+    slug: 'text-tools-for-writers-and-creators', title: 'Text Tools for Writers and Creators: Placeholder Text, Originality Checks and the Small Jobs Around Writing',
+    description: 'MeridianParagon text tools for writers: placeholder text, originality checks, number-to-words, naming ideas and the small jobs that surround real writing.',
+    category: 'Software Engineering', date: '2026-12-28', tags: ['Text Tools', 'MeridianParagon', 'Writing', 'Productivity', 'No Sign-Up Tools'],
+    readTime: 12, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/text-tools-for-writers-and-creators.jpg', popular: 90,
+    tools: [
+      { name: 'Morse Code Translator', url: 'https://meridianparagon.com/morse-code-translator', blurb: 'Translate text to Morse code and back.' },
+      { name: 'Fancy Font Generator', url: 'https://meridianparagon.com/fancy-font-generator', blurb: 'Turn plain text into decorative Unicode styles.' },
+      { name: 'Hashtag Generator', url: 'https://meridianparagon.com/hashtag-generator', blurb: 'Generate hashtag ideas from your keywords.' },
+      { name: 'Username Generator', url: 'https://meridianparagon.com/username-generator', blurb: 'Brainstorm usernames when the obvious ones are taken.' },
+      { name: 'Slogan Generator', url: 'https://meridianparagon.com/slogan-generator', blurb: 'Draft slogan ideas for a product or project.' },
+    ],
+  },
+  {
+    slug: 'video-and-audio-tools-in-the-browser', title: 'Video and Audio Tools in the Browser: Trim, Convert and Clean Up Media Without Installing an Editor',
+    description: 'Trim, convert and clean up video and audio with MeridianParagon browser tools — codecs, keyframes, GIF trade-offs and honest limits explained.',
+    category: 'Web Development', date: '2026-12-28', tags: ['Video Tools', 'Audio Tools', 'MeridianParagon', 'Browser Tools', 'Free Online Tools'],
+    readTime: 12, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/video-and-audio-tools-in-the-browser.jpg', popular: 94,
+    tools: [
+      { name: 'Video Splitter', url: 'https://meridianparagon.com/video-splitter', blurb: 'Split a video into separate clips.' },
+      { name: 'Video Merger', url: 'https://meridianparagon.com/video-merger', blurb: 'Join several clips into one video.' },
+      { name: 'Audio Joiner', url: 'https://meridianparagon.com/audio-joiner', blurb: 'Combine audio files into a single track.' },
+      { name: 'Audio Compressor', url: 'https://meridianparagon.com/audio-compressor', blurb: 'Shrink audio file size for sharing.' },
+      { name: 'Mute Video', url: 'https://meridianparagon.com/mute-video', blurb: 'Remove the audio track from a video.' },
+    ],
+  },
+  {
     slug: 'developer-tools-in-the-browser', title: 'Developer Tools in the Browser: Generators, Formatters and Converters That Save Real Time',
     description: 'How MeridianParagon developer tools — CSS generators, favicon and SVG utilities, slug builders — remove the small frictions that slow web work down.',
     category: 'Programming', date: '2026-12-28', tags: ['Developer Tools', 'MeridianParagon', 'CSS', 'Web Development', 'Productivity'],
