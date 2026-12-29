@@ -1,0 +1,179 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+A QR code looks like television static trapped in a square, yet a phone can read one off a crumpled receipt, at an angle, with a logo stamped over the middle. That resilience is deliberate engineering: a self-describing grid, redundant mathematics borrowed from deep-space communication, and a decoder that reconstructs geometry before reading a character.
+
+This article explains how QR codes actually work, from the three large squares in the corners to the Reed-Solomon error correction that lets a torn code still scan. We will look at encoding modes, masking, capacity limits, and the difference between static and dynamic codes, then follow a scanner step by step and finish with the security and printing details that decide whether a code works in the real world.
+
+![A QR code being decoded with its finder patterns, timing patterns and error-correction blocks highlighted over the module grid](/images/how-qr-codes-work.jpg)
+
+## A short history: from car parts to everywhere
+
+The QR code, short for Quick Response code, was invented in 1994 by Masahiro Hara's team at Denso Wave, a Toyota subsidiary, to track automotive components. Barcodes held only a short identifier and scanned in one direction; a two-dimensional code could hold far more and read from any angle, exactly what a production line needed.
+
+Two decisions shaped everything that followed. Denso Wave standardized the format and chose not to enforce its patents, so anyone could generate and read QR codes freely. And the design assumed hostile conditions from the start: dirt, glare, curvature, and cheap cameras. When smartphones arrived, the format was ready; menus, payments, tickets, and Wi-Fi sharing all ride on a symbology designed for factory floors.
+
+## The module grid: versions and capacity
+
+A QR code is a square grid of small black and white cells called modules. The size of the grid is its version. Version 1 is 21 by 21 modules. Each higher version adds four modules per side, up to version 40 at 177 by 177 modules. Bigger versions hold more data, but their modules become smaller at any fixed print size, which makes them harder to print sharply and harder for a camera to resolve.
+
+Capacity depends on the version, the error correction level, and the encoding mode. At most, a version 40 code holds 7,089 numeric characters, 4,296 alphanumeric characters, or 2,953 bytes at the lowest correction level. Those are ceilings; in practice a long URL at high correction becomes a dense thicket only a good camera can read. Good QR design is mostly the discipline of putting less in the code.
+
+| Version | Grid size | Typical use | Byte capacity at level M |
+| --- | --- | --- | --- |
+| 1 | 21 × 21 | Short codes, small labels | 14 bytes |
+| 5 | 37 × 37 | Short URLs, contact details | 84 bytes |
+| 10 | 57 × 57 | Longer URLs, Wi-Fi credentials | 213 bytes |
+| 20 | 97 × 97 | Large text payloads | 666 bytes |
+| 40 | 177 × 177 | Maximum capacity, specialist use | 2,331 bytes |
+
+Capacity grows with area, but scannability falls as modules shrink: a version 40 code at postage-stamp size is valid and practically unreadable.
+
+## Finder, alignment, and timing patterns: the code finds itself
+
+Before reading data, a scanner must locate the code, determine its orientation, and measure its perspective distortion. The large patterns exist to answer those questions.
+
+The three finder patterns are the big squares in three corners. Each is 7 by 7: black border, white ring, solid 3 by 3 center. Their proportions create a dark-light-dark-light-dark run in the ratio 1:1:3:1:1 through the center, a signature rare in natural images. Exactly three finders, none in the fourth corner, reveal orientation, so codes scan upside down without complaint.
+
+A one-module white separator isolates each finder from the data. Between the finders run the timing patterns, alternating modules along row six and column six, acting as a ruler so the scanner can count modules and establish the sampling grid.
+
+Larger versions add alignment patterns, 5 by 5 bullseyes scattered through the grid from version 2 onward. These survey markers let the decoder model warp locally, which is why codes survive curved bottles and steep angles.
+
+The format information, stored twice beside the finders and protected by its own error-correcting code, records the correction level and mask. From version 7, version information blocks state the version explicitly. The scanner knows the grid size, correction strength, and mask before touching the payload.
+
+<Callout title="Why three corners, not four?">
+Three finder patterns are the minimum needed to define a square's position and orientation unambiguously. A fourth finder would waste space and, worse, make every rotation look identical, so the scanner could not tell which edge was the top. The missing corner is a feature: asymmetry is information.
+</Callout>
+
+## Encoding modes: packing data efficiently
+
+The payload is not stored as raw text. QR codes define several encoding modes, each optimized for a character set, and an encoder can switch modes mid-message to save space.
+
+- **Numeric mode** packs three digits into 10 bits, ideal for long numbers.
+- **Alphanumeric mode** covers digits, uppercase letters, and a few symbols such as space, dollar, percent, and slash, packing two characters into 11 bits.
+- **Byte mode** stores 8 bits per byte, used for lowercase text, URLs, and UTF-8.
+- **Kanji mode** encodes Japanese characters from the Shift JIS set in 13 bits each, a nod to the format's origins.
+
+Each segment begins with a mode indicator and character count. A good encoder chooses the cheapest sequence of segments; a lazy one uses byte mode throughout and produces a denser code. That is why two generators can produce different-looking codes for the same URL, both correct.
+
+The bitstream is then padded, split into blocks, and interleaved, so consecutive codewords come from different blocks. A scratch therefore spreads small losses across many blocks instead of destroying one completely.
+
+## Error correction: the mathematics of surviving damage
+
+The heart of QR resilience is Reed-Solomon error correction, also used on CDs, in RAID, and in spacecraft telemetry. For each block, the encoder computes parity codewords using polynomial arithmetic over a finite field. Parity is not a copy; it is equations the data satisfies. If codewords are lost, the decoder solves those equations to reconstruct them, within the parity budget.
+
+QR codes offer four error correction levels, chosen at generation time:
+
+| Level | Approximate recovery | Typical choice |
+| --- | --- | --- |
+| L | 7% of codewords | Clean digital display, maximum capacity |
+| M | 15% of codewords | General purpose, the common default |
+| Q | 25% of codewords | Outdoor print, codes with a small logo |
+| H | 30% of codewords | Heavy wear, larger logos, harsh conditions |
+
+Higher correction is not free: parity occupies modules that could hold data, so level H needs a larger version and smaller modules than level L. A screen code needs little protection; a warehouse floor code, or one with a logo over its center, earns Q or H. The logo works because occluded modules are just damage the parity was budgeted to repair.
+
+The percentages describe codeword recovery, not a guarantee that any 30 percent of the area can vanish. Damage to the finders or format information can kill a code whose data is nearly intact.
+
+## Masking: avoiding patterns that confuse scanners
+
+Raw data can accidentally produce large blank areas or finder-like shapes that confuse scanners. The encoder therefore tries all eight mask patterns, flipping data modules by coordinate formulas, scores each with penalty rules for imbalance and finder-like sequences, and keeps the best. The mask choice is recorded in the format information so the decoder can undo it.
+
+The data does not care how it looks; the camera does. A little computation at generation time buys an evenly textured, unambiguous code.
+
+## Static versus dynamic codes
+
+A static code contains its payload directly and works forever, offline, with no intermediary; it can never be changed or tracked. A dynamic code encodes a short redirect URL: the destination can be edited after printing, scans can be counted, and the short URL keeps the code sparse.
+
+The trade-off is dependency: if the redirect service shuts down or is compromised, every printed dynamic code breaks. Dynamic suits campaigns needing analytics; static suits anything that must work in twenty years. Many generators quietly default to dynamic codes through their own domain, so check what yours actually encodes.
+
+## How scanning works, step by step
+
+Decoding reverses construction; the hard part is geometry. A typical pipeline:
+
+1. **Binarize.** Convert the camera image to black and white, adapting the threshold locally to handle shadows and gradients.
+2. **Detect.** Search for the 1:1:3:1:1 finder ratio, cluster candidates, and identify three finder centers that form a plausible right triangle.
+3. **Estimate perspective.** From the finder centers and alignment patterns, compute a transform mapping the photographed quadrilateral back to a perfect square grid.
+4. **Sample.** Read the module at each grid position, using timing patterns to confirm spacing. Misjudged modules become errors for the next stage to fix.
+5. **Read format and unmask.** Extract the error correction level and mask from the format information, then reverse the mask on data modules.
+6. **Correct and decode.** De-interleave blocks, run Reed-Solomon correction on each, then parse the mode segments back into text.
+
+Phones run this pipeline many times per second on live video, trying multiple thresholds, which is why vaguely pointing a camera usually works.
+
+From the generator's side, in Python:
+
+```python
+import qrcode
+
+qr = qrcode.QRCode(
+    error_correction=qrcode.constants.ERROR_CORRECT_Q,
+    box_size=10,
+    border=4,  # quiet zone, in modules
+)
+qr.add_data("https://example.com/menu")
+qr.make(fit=True)  # smallest version that fits
+img = qr.make_image(fill_color="black", back_color="white")
+img.save("menu-qr.png")
+print("Version used:", qr.version)
+```
+
+The `border=4` argument is not decoration. It is the quiet zone, and omitting it is one of the most common reasons a generated code refuses to scan.
+
+## Security: a QR code is just a link you cannot read
+
+A printed URL can be inspected; a QR code cannot, so attackers use them for phishing, sometimes called quishing. A sticker over a parking meter code can redirect payments, and codes in emails bypass filters that inspect text URLs. The code carries no signature or proof of origin.
+
+Preview the decoded URL and check the domain, be suspicious of unexpected codes urging payment, and treat a sticker over an original code as a warning sign. Organizations should use their own domain and avoid third-party shorteners that could be repointed.
+
+## Printing and display: where good codes go to die
+
+Most scanning failures are physical. A few rules prevent nearly all of them:
+
+- **Quiet zone.** Keep at least four modules of blank margin on every side. Cropping into the margin breaks finder detection.
+- **Contrast.** Dark modules on a light background, ideally black on white. Inverted codes work in many scanners but are not guaranteed by the standard. Glossy lamination and low-contrast brand colors cause failures that no error correction can fix.
+- **Size.** A practical minimum is about 2 by 2 centimeters for close-range scanning, scaled up with scanning distance: roughly one centimeter of code width for every ten centimeters of distance. Dense, high-version codes need to be larger still.
+- **Resolution.** Modules should land on whole pixels or clean dots; fractional scaling blurs edges. Vector output avoids this.
+- **Test the artifact, not the file.** Scan the actual printed piece, at realistic distance and lighting, with more than one phone, before committing to a print run.
+
+## Common mistakes
+
+**Encoding too much.** Putting a paragraph, a full contact card, or a tracking-laden URL into a code creates a dense grid that fails at arm's length. Link to the content instead of embedding it.
+
+**Choosing level H by default.** Maximum correction sounds safest, but it inflates the version and shrinks modules. For a screen or clean print, M usually scans more reliably overall.
+
+**Placing a logo without raising correction.** A logo is deliberate damage. It needs level Q or H and a modest size, and it must never cover finder or timing patterns.
+
+**Skipping the quiet zone** to make the design tighter, then blaming the scanner. The margin is part of the code.
+
+**Trusting a dynamic code for something permanent.** If the redirect service disappears, the printed code is landfill. Match the code type to the lifespan.
+
+## Frequently asked questions
+
+### Can a QR code work without an internet connection?
+
+Yes. A static code encodes its payload directly, so text, Wi-Fi credentials, and contact details decode offline. Only opening a URL or following a dynamic redirect needs a network.
+
+### How much damage can a QR code survive?
+
+Roughly 7, 15, 25, or 30 percent of codewords depending on level, if finders, timing, and format information stay readable. A code can survive a hole in the middle yet fail from a tear through a corner finder.
+
+### Why do two generators produce different codes for the same text?
+
+Encoders differ in mode segmentation, mask selection scoring, and default error correction level. All valid outputs decode to the same payload; they differ in density and appearance, not meaning.
+
+### Are QR codes unique or trackable by themselves?
+
+A static code is just an encoding; identical payloads produce identical codes, and scanning one reports nothing to anyone. Tracking only enters through dynamic redirect services or URLs containing identifiers.
+
+### What is the difference between a QR code and a barcode?
+
+A traditional barcode encodes data in one dimension and holds a short identifier. A QR code encodes in two dimensions, holds up to thousands of characters, includes error correction, and can be read at any orientation, which is why it replaced barcodes wherever a phone is the scanner.
+
+<KeyPoints>
+- A QR code is a versioned module grid whose three finder patterns, timing patterns, and alignment patterns let a scanner locate, orient, and unwarp it before reading any data.
+- Encoding modes pack numbers, alphanumeric text, bytes, and Kanji at different densities; good encoders mix modes to keep the version, and therefore module size, as favorable as possible.
+- Reed-Solomon parity at levels L, M, Q, and H recovers roughly 7 to 30 percent of codewords, which is why damaged codes and logo-covered codes still scan, at the cost of capacity.
+- Masking, interleaving, and duplicated format information serve the reader: even texture, spread damage, surviving metadata.
+- Static codes are permanent and self-contained; dynamic codes are editable and trackable but depend on a redirect service staying alive and honest.
+- Scanning is mostly image processing: binarize, detect finders, correct perspective, sample, unmask, then error-correct. Print failures usually come from a missing quiet zone, weak contrast, or modules too small to resolve.
+</KeyPoints>

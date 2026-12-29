@@ -1,0 +1,151 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+A container looks like a small private computer. It has its own filesystem, its own hostname, its own network interface, its own process list starting at PID 1, and apparently its own limits on memory and CPU. From the outside, though, there is no second computer at all. A container is just an ordinary Linux process — or a small tree of them — that the kernel has been told to lie to, carefully and consistently, about what the rest of the system looks like.
+
+That idea explains why containers start in milliseconds, why they are lighter than virtual machines, why the host kernel version matters, and why their security boundary is real but thinner than a hypervisor's. Docker did not invent this machinery; it packaged Linux kernel features — namespaces, control groups, union filesystems, capabilities and seccomp — behind an image format and a friendly command line.
+
+![Isolated container processes sharing one host kernel, separated by namespace walls and resource limit layers](/images/how-containers-work-namespaces-and-cgroups.jpg)
+
+## Containers versus virtual machines
+
+A virtual machine virtualizes hardware. A hypervisor presents a fake computer — virtual CPU, virtual disk, virtual network card — and a complete guest operating system, with its own kernel, boots on top of it. Isolation is enforced by the hypervisor, below the guest kernel, which is why a VM can run a different operating system from the host and why escaping one is comparatively hard. The cost is weight: every VM carries a whole kernel, its own page cache and its own background services, and booting one takes seconds to minutes.
+
+A container virtualizes the operating system instead. There is one kernel, shared by the host and every container. What differs per container is the *view*: which processes are visible, which files appear to exist, which network interfaces are present, and how much CPU and memory may be used. Starting a container means starting a process with a restricted view, so it is as fast as starting any process — typically tens of milliseconds — and dozens or hundreds can share a machine that would hold only a handful of VMs.
+
+The trade-offs follow directly. Containers cannot run a different kernel, so a Linux container needs a Linux host (which is why Docker on macOS and Windows quietly runs a Linux VM underneath), and a kernel vulnerability is a shared risk for every container on the host. In exchange they get near-native performance and density ideal for microservices and CI jobs. Serious infrastructure often uses both: containers inside VMs.
+
+## Namespaces: giving each process its own view
+
+Namespaces are the kernel feature that makes the lying possible. Each namespace type wraps a particular global resource so that processes inside see an isolated instance of it. A process belongs to one namespace of each type, and children normally inherit their parent's. Creating a container means creating fresh namespaces and starting the workload inside them.
+
+| Namespace | What it isolates | What the container sees |
+|---|---|---|
+| PID | Process IDs | Its own PID 1; host processes are invisible |
+| NET | Network stack | Its own interfaces, routes, ports and firewall rules |
+| MNT | Mount points | Its own filesystem tree and root directory |
+| UTS | Hostname and domain name | A hostname independent of the host |
+| IPC | System V IPC and POSIX message queues | Private shared memory and semaphores |
+| USER | User and group IDs | Root inside can map to an unprivileged user outside |
+| CGROUP | The cgroup hierarchy view | Its own subtree as the apparent root |
+| TIME | Monotonic and boot-time clocks | An offset clock, useful for testing and migration |
+
+The PID namespace is the most visible. The first process created in a new PID namespace becomes PID 1 inside it, with the special responsibilities that carries: reaping orphaned children and handling signals that would otherwise be ignored. This is why a container whose main process ignores `SIGTERM` can hang on shutdown, and why tiny init programs such as `tini` exist. Processes outside the namespace see the container's processes under their real host PIDs; the container cannot see out.
+
+The network namespace gives each container a private network stack, typically via a virtual Ethernet pair: one end inside as `eth0`, the other on a host bridge, with NAT or routing for outside access. Port publishing and container DNS build on this primitive.
+
+The mount namespace, combined with changing the root directory (`pivot_root`), is what makes the container's filesystem appear to be the whole filesystem. The user namespace is the most security-relevant: it remaps IDs so that UID 0 inside the container corresponds to an ordinary unprivileged UID on the host, so even a process that believes it is root has no special power over host files. Rootless containers are built entirely on this.
+
+You can use namespaces directly, without Docker, which makes the mechanism concrete:
+
+```bash
+# A shell in fresh PID, mount, UTS and network namespaces.
+# --fork is required so the shell becomes PID 1 in the new PID namespace.
+sudo unshare --pid --mount --uts --net --fork bash
+
+hostname container-demo   # changes only this namespace's hostname
+ps aux                    # only processes in this namespace are visible
+ip addr                   # loopback only; no host interfaces
+
+# From another terminal, enter the namespaces of a running container:
+sudo nsenter --target <host-pid> --pid --mount --net bash
+```
+
+<Callout title="Namespaces isolate views, not resources">
+A namespace decides what a process can *see and name*, not how much it may *consume*. A container in its own network namespace can still saturate the host's network card, and a container with its own PID namespace can still fork-bomb the machine. Limiting consumption is a separate job, handled by cgroups.
+</Callout>
+
+## cgroups: deciding how much each container may use
+
+Control groups (cgroups) organize processes into a hierarchy and apply resource accounting and limits to each group: CPU time, memory, I/O bandwidth, number of processes. The current version, cgroups v2, presents a single unified hierarchy under `/sys/fs/cgroup`, and every container gets its own directory there. Writing numbers into files in that directory is, quite literally, how limits are enforced.
+
+A few controls matter most in practice. `memory.max` sets a hard memory ceiling; exceed it and the kernel's out-of-memory killer terminates a process in the group, which is the familiar "container OOMKilled" event. `cpu.max` caps CPU as a quota over a period — `50000 100000` means half a core — while `cpu.weight` sets relative priority when cores are contended. `pids.max` limits process count and stops fork bombs. I/O controls throttle disk bandwidth per device.
+
+```bash
+# The same limits Docker exposes, at the cgroup level:
+docker run --memory=512m --cpus=0.5 --pids-limit=200 myapp
+
+# What the runtime writes under the hood (cgroups v2):
+echo 536870912   > /sys/fs/cgroup/docker/<id>/memory.max
+echo "50000 100000" > /sys/fs/cgroup/docker/<id>/cpu.max
+echo 200         > /sys/fs/cgroup/docker/<id>/pids.max
+```
+
+Two subtleties cause production incidents. Many runtimes historically read the host's total memory rather than cgroup limits, so a process in a 512 MB container would size its heap for a 64 GB host and get killed; modern runtimes are cgroup-aware, but older software still fails this way. Also, CPU *requests* and *limits* differ: a weight guarantees a share under contention, while a hard quota can throttle a container even when the machine is idle, adding latency spikes.
+
+## Images, layers and overlay filesystems
+
+A container needs a root filesystem, and shipping a full copy of a Linux distribution per container would be wasteful. Images solve this with layers. Each instruction in a Dockerfile produces a read-only layer — a tarball of filesystem changes — stacked on the previous ones. Layers are content-addressed by hash, so ten images built on the same base share that base on disk and in the registry; pulling an update downloads only the layers that changed.
+
+At runtime, an overlay filesystem merges the read-only layers with one writable layer on top. Reads fall through to whichever layer contains the file; writes copy the file up first (copy-on-write), and deleting a lower-layer file creates a "whiteout" marker hiding it. This is why data in the writable layer vanishes when the container is removed unless a volume is mounted, and why a file added in one layer and deleted in the next still occupies image space.
+
+```dockerfile
+# Each line becomes a layer; order matters for cache reuse.
+FROM python:3.12-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+USER 10001
+CMD ["python", "server.py"]
+```
+
+## Capabilities, seccomp and shrinking the kernel surface
+
+Sharing a kernel means the system call interface is the container's real perimeter, so runtimes shrink it. Linux *capabilities* split root's all-or-nothing power into pieces — `CAP_NET_BIND_SERVICE` to bind low ports, `CAP_SYS_ADMIN` for mounts and namespaces, and so on. Docker drops most capabilities by default and adds back only a small set; `CAP_SYS_ADMIN` in particular is so broad that granting it largely dissolves the container boundary.
+
+*Seccomp* filters system calls themselves. Docker's default profile blocks dozens of rarely needed, historically dangerous calls (such as `keyctl` and `mount`) while allowing the few hundred a normal program needs. Combined with `no_new_privs`, read-only filesystems and user-namespace remapping, even code execution inside a container is several steps from host compromise — but not infinitely far, which is why untrusted multi-tenant workloads often add gVisor or Firecracker microVMs.
+
+## Runtimes: from `docker run` to a process
+
+Between the command you type and the process that runs sits a stack of smaller tools, each with one job. Docker's daemon (or Kubernetes' kubelet) talks to **containerd**, which manages images, snapshots and container lifecycle. containerd in turn invokes **runc**, the low-level runtime that actually creates the namespaces and cgroups, sets up mounts and capabilities, and execs the workload, following the Open Container Initiative (OCI) runtime specification. That standardization is why images built with Docker run under Kubernetes, Podman or nerdctl unchanged: they all speak OCI.
+
+The layering also explains operational details. `docker exec` starts a new process in an existing container's namespaces — essentially `nsenter` with bookkeeping — and when people say Docker is not needed in Kubernetes anymore, they mean the kubelet talks to containerd directly; the containers are unchanged.
+
+## Security boundaries and escapes
+
+Container escapes — breaking from inside a container to host-level control — almost always exploit one of a short list of causes: a kernel vulnerability reachable through an allowed system call; a misconfiguration such as `--privileged`, a mounted Docker socket, or host namespaces shared with `--network host` or `--pid host`; or a runtime bug. The mounted Docker socket deserves special mention: anything that can talk to the daemon can start a new privileged container mounting the host filesystem, so socket access is effectively root on the host.
+
+Defensively: run non-root with user-namespace remapping, drop capabilities, keep the default seccomp profile, use a read-only root filesystem, and keep the shared host kernel patched. Match the boundary to the threat model — hostile multi-tenant code warrants VMs or microVMs around containers.
+
+<Callout title="Why containers start so fast" tone="orange">
+There is no boot sequence to wait for. The runtime creates namespaces and cgroups, mounts an overlay, and execs your program — the same work as starting any process, plus a few milliseconds of setup. The image layers are already on disk and shared, so nothing is copied. Fast start is not an optimization layered on top; it falls out of the design.
+</Callout>
+
+## Common mistakes and misconceptions
+
+**"A container is a lightweight VM."** The metaphor misleads. There is no guest kernel, no emulated hardware and no boot; there is a process with a restricted view of one shared kernel. Most container surprises — kernel version coupling, PID 1 signal behavior, cgroup-unaware runtimes — come from forgetting this.
+
+**"Root in the container is safe because it is contained."** Only with user-namespace remapping is container root mapped to an unprivileged host user. In a default Docker setup, root inside is root on the host as far as file ownership goes, held back by capabilities, seccomp and namespaces rather than by identity. Treat container root as a real privilege.
+
+**"Setting a memory limit makes the app use less memory."** The limit only decides when the kernel kills something. The application must be configured to fit — heap sizes, caches, worker counts — or the limit becomes an OOM schedule rather than a safeguard.
+
+**"Images are immutable, so my container's data is safe."** The image is immutable; the container's writable layer is disposable. Anything that must survive belongs in a volume or external storage, and anything secret should not be baked into image layers at all, since layers can be extracted by anyone who can pull the image.
+
+## Frequently asked questions
+
+### Can a container run a different operating system from the host?
+
+It can run a different Linux distribution — different userland, libraries and package manager — because those are just files in the image. It cannot run a different kernel, so Windows containers need a Windows host (or a VM), and a container cannot use kernel features newer than the host's.
+
+### What happens when a container exceeds its memory limit?
+
+The kernel tries to reclaim memory within the cgroup; if it cannot, the cgroup OOM killer terminates a process in that container, usually the largest. Orchestrators report this as OOMKilled. It is distinct from host-wide OOM, which can kill processes anywhere on the machine.
+
+### Why does my container ignore Ctrl-C or `docker stop`?
+
+PID 1 in a PID namespace only receives signals it explicitly handles, unlike ordinary processes. If your application runs as PID 1 without a `SIGTERM` handler, the stop signal is ignored until the runtime escalates to `SIGKILL` after a grace period. Running a small init such as `tini`, or handling signals in the app, fixes it.
+
+### Are containers secure enough for untrusted code?
+
+For running your own services, yes, with the standard hardening. For arbitrary hostile code from many tenants, the shared kernel is a large attack surface, and providers typically add a VM or microVM boundary, or a user-space kernel such as gVisor, around each container.
+
+<KeyPoints>
+- A container is an ordinary Linux process with a restricted view of a shared kernel, not a small virtual machine; that one fact explains its speed, density and limits.
+- Namespaces isolate what a process can see — processes, network, mounts, hostname, IPC, user IDs, cgroups and clocks.
+- cgroups v2 limit what a container may consume: memory ceilings with OOM kills, CPU quotas and weights, process counts and I/O bandwidth.
+- Images are stacks of immutable, content-addressed layers merged by an overlay filesystem with copy-on-write; the writable layer is disposable, volumes are for data.
+- Capabilities, seccomp, read-only filesystems and user-namespace remapping shrink the shared-kernel attack surface.
+- containerd and runc implement the OCI standard beneath Docker and Kubernetes, which is why images are portable across tools.
+- Escapes usually come from kernel bugs or misconfigurations such as privileged mode or a mounted Docker socket; match the boundary to the threat model.
+</KeyPoints>

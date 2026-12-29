@@ -1,0 +1,154 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+Almost every image problem in daily life is small. A photo is too large to upload. A screenshot needs to become a JPEG instead of a PNG. Four holiday pictures would look better as one collage. A form wants a passport-style photograph with exact dimensions, and the nearest photo studio is closed. None of these jobs needs a professional editor, a subscription, or an afternoon of learning layers and masks — yet for years the default answer was to install something heavy, or to send the file to a stranger's server and hope for the best.
+
+Modern browsers are capable image processors, and image tools running entirely in a tab now handle resizing, conversion, collages, text overlays, filters and ID-photo cropping for most everyday tasks. This guide explains how they work and where their limits lie, using [MeridianParagon](https://meridianparagon.com) as a running example of free online tools that do one job and close without ceremony.
+
+![Browser image editing workspace with resizing, collage and format conversion panels](/images/image-tools-in-the-browser-explained.jpg)
+
+## Pixels, resolution, and aspect ratio: the three numbers that decide everything
+
+Every digital photograph is a grid of pixels, each one a single coloured dot. When a phone camera produces a 4032 × 3024 image, it is recording just over twelve million of those dots. The two numbers are the image's dimensions in pixels, and they matter far more than vague labels like "high quality," because every downstream decision — file size, sharpness on screen, print size — flows from them.
+
+Resolution causes confusion because it means two things. Pixel dimensions describe detail in the file; dots per inch (DPI) describes how tightly that detail packs when printed. A 1200 × 1800 image at 300 DPI covers 4 × 6 inches; at 150 DPI it covers 8 × 12, less sharply. On screens DPI is mostly ignored — browsers show pixels, not inches.
+
+Aspect ratio is the relationship between width and height, usually written as 4:3, 3:2, 16:9, or 1:1. It sounds trivial until you resize. If you force a 4:3 photo into a 16:9 frame by simply changing both numbers, faces stretch and circles become ellipses. Correct resizing either preserves the ratio and accepts different final dimensions, or crops the image to the new ratio first. Every decent image tool makes this choice explicit, and understanding it prevents the most common beginner mistake: the subtly distorted profile picture.
+
+## Formats: JPEG, PNG, WebP, and why conversion is not free
+
+File format decides how those pixels are stored, and each format makes a different bargain.
+
+| Format | Compression | Transparency | Best for | Watch out for |
+| --- | --- | --- | --- | --- |
+| JPEG | Lossy | No | Photographs | Artefacts around text and sharp edges |
+| PNG | Lossless | Yes | Screenshots, logos, graphics | Very large files for photos |
+| WebP | Lossy or lossless | Yes | Web images generally | Older software may not open it |
+| AVIF | Lossy, very efficient | Yes | Modern web delivery | Slow to encode, patchy support |
+| GIF | Lossless, 256 colours | Basic | Simple animation | Terrible for photographs |
+
+JPEG discards detail the eye is unlikely to notice, but every re-save discards more. PNG keeps every pixel exactly, so screenshots stay crisp at much larger file sizes. WebP typically beats JPEG on size at similar quality and supports transparency.
+
+Conversion, then, is a translation with losses. Turning a PNG screenshot into JPEG saves space but may blur small text. Turning a JPEG into PNG makes the file bigger without restoring a single lost detail — the damage was done at the first save. Good browser tools are honest about this: they let you choose quality deliberately rather than hiding it behind a single "convert" button.
+
+## How a browser actually edits an image
+
+None of this requires a server. The workhorse is the Canvas API, a standard part of every modern browser. A page loads your image, draws it onto an off-screen canvas at the target size, applies whatever operations you asked for, and exports the result as a new file. A simplified resize looks like this:
+
+```js
+const img = await createImageBitmap(file);
+const canvas = document.createElement('canvas');
+canvas.width = 1200;
+canvas.height = Math.round(1200 * img.height / img.width);
+
+const ctx = canvas.getContext('2d');
+ctx.imageSmoothingEnabled = true;
+ctx.imageSmoothingQuality = 'high';
+ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+canvas.toBlob((blob) => {
+  // blob is the resized image, ready to download
+}, 'image/jpeg', 0.85);
+```
+
+Three details in that snippet carry most of the quality. First, the height is calculated from the original ratio, so nothing distorts. Second, `imageSmoothingQuality` controls how the browser averages pixels when shrinking — high-quality smoothing is what separates a clean downscale from a jagged one. Third, the quality value of 0.85 for JPEG is the classic sweet spot: visually near-identical to the original at a fraction of the size, whereas pushing to 1.0 mostly inflates the file.
+
+Because the canvas lives in your tab, the image never has to leave your device. That is the quiet advantage of well-built browser tools, and it is worth checking for: if a tool works with your network cable unplugged after the page loads, your photos are staying home. MeridianParagon is built around this model — no sign-up tools, no account wall, just the utility itself at meridianparagon.com.
+
+<Callout title="Shrinking is safe, enlarging is invention">
+Downscaling averages real pixels together, so a smaller image stays honest. Upscaling must invent pixels that were never captured; the result is larger but not sharper. If a form demands bigger dimensions than your photo has, retake the photo rather than stretching it.
+</Callout>
+
+## Resizing one image is easy; resizing fifty is a workflow
+
+The single most common image task is not artistic at all — it is making files fit. Marketplaces cap image dimensions, email clients balk at attachments, websites load slowly under five-megabyte hero photos, and application portals reject anything over a strict limit. Doing this one file at a time, in a desktop editor, is pure tedium.
+
+This is where a [bulk image resizer](https://meridianparagon.com/bulk-image-resizer) earns its place. You drop in a whole set of images, choose one rule — a maximum width, exact dimensions, or a percentage — and every file comes out consistent. Consistency is the real prize: a product gallery where every image is 1200 pixels wide looks deliberate, while a folder of random sizes looks accidental, and web pages built from uniform images avoid the layout shifting that makes sites feel broken.
+
+Keep originals untouched in a separate folder, resize by maximum dimension when orientations are mixed, and choose quality once, around 80–85 for JPEG.
+
+## Collages: layout is a design decision, not a container
+
+A collage solves a storytelling problem: several moments belong together, and one composite travels better through messaging apps and feeds than loose attachments.
+
+A good [collage maker](https://meridianparagon.com/collage-maker) is mostly about layout choices. Grid layouts (2 × 2, 3 × 3) suit equal moments; a large-plus-small arrangement gives one hero image room to breathe while supporting shots fill the edges. Spacing and borders matter more than people expect: a few pixels of white or neutral gutter between images reads as intentional design, while images slammed edge to edge read as a screenshot accident. Corner rounding softens the result for social posts; square corners suit formal documents.
+
+Each cell has its own aspect ratio, so photos are cropped to fill it. Check every cell before exporting, especially corners where faces get clipped.
+
+## Adding text that people can actually read
+
+Captions, labels and watermarks are everywhere, and most are illegible — rarely because of the font, usually because of contrast and placement.
+
+When you [add text to an image](https://meridianparagon.com/add-text-to-image), three habits fix almost everything. Put a subtle dark outline or soft shadow behind the letters, so they separate from any background. Keep text away from the very edges, where cropping by other platforms will amputate it. And size for the smallest place the image will be seen — a caption that is readable full-screen but microscopic in a feed thumbnail has failed at its actual job. If the message matters, a semi-transparent band behind the text is the most reliable option of all; it looks deliberate and guarantees contrast regardless of the photo underneath.
+
+## Filters are seasoning, not editing
+
+Filters — the one-tap looks that warm, cool, fade, or dramatise a photo — are the most misunderstood image tools. A filter applies a fixed recipe of colour and contrast changes. Editing, by contrast, is a series of decisions about a specific image: lift the shadows here, straighten the horizon, crop out the stranger.
+
+Used lightly, [photo filters](https://meridianparagon.com/photo-filters) help: warmth rescues indoor shots under cold light, a gentle fade softens harsh contrast, black and white focuses attention on shape. Full strength crushes detail and shifts skin tones; half strength or less is usually right.
+
+## Passport photos: small image, strict rules
+
+Nothing concentrates the mind like an official photo specification. Passport and ID photographs are rejected for reasons that seem petty until you understand that automated systems and border officers compare your face against the image, so consistency is the entire point.
+
+Requirements vary by country, but the pattern is consistent: a plain light background, face centred and occupying a defined share of the frame, eyes open and looking at the camera, neutral expression, no shadows across the face, no hats or tinted glasses, and exact output dimensions — commonly 35 × 45 mm in much of Europe and parts of Asia, or 2 × 2 inches in the United States. A [passport photo maker](https://meridianparagon.com/passport-photo-maker) helps with the mechanical half of this: cropping to the correct ratio, positioning the head within guide lines, and producing a print-ready sheet with multiple copies at the right physical size.
+
+No tool can fix the photograph itself: uneven light or a patterned wall fails inspection regardless of crop. Shoot facing a window against a plain wall, camera at eye level, and always check your country's current specification before submitting.
+
+## Privacy: where do your photos actually go?
+
+Uploading a family photo or an ID picture to an unknown website deserves a pause. Server-based editors receive your file, process it on their machines, and — depending on their policies and security — may store it, scan it, or lose it in a breach. For a meme that hardly matters; for a passport photo or a child's picture it matters a great deal.
+
+Browser-based processing changes the equation. When the Canvas API does the work locally, the file never travels, there is nothing to store, and closing the tab ends the story. This is the model to prefer for sensitive images, and it is a core reason people seek out no sign-up tools in the first place: no account means no profile quietly accumulating your uploads. Before using any image tool with a sensitive photo, ask one question — does this page still work offline once loaded? If yes, your image is staying on your machine.
+
+## When browser tools are enough, and when they are not
+
+Honesty about limits makes the useful cases clearer. Browser image tools comfortably handle resizing, converting, cropping, collages, captions, light filters, and ID-photo layout — which covers the overwhelming majority of everyday image tasks. They are fast because there is nothing to install, they work on locked-down work laptops and borrowed machines, and they are free online tools in the truest sense: open, use, done.
+
+Reach for a desktop editor for layered or corrective work: object removal, masking, consistent colour grading, CMYK print files, restoration. Using the heavy tool for a light job is how small tasks become postponed tasks.
+
+## Common mistakes
+
+**Stretching instead of cropping.** Forcing new dimensions without preserving aspect ratio distorts faces. Lock the ratio, or crop deliberately to the new shape.
+
+**Re-saving JPEGs repeatedly.** Each save discards more detail. Keep an untouched original and export copies from it.
+
+**Converting to PNG to "improve" a JPEG.** The file grows; the quality does not. Conversion cannot restore what compression removed.
+
+**Text with no contrast plan.** White letters over a bright photo disappear. Add an outline, shadow, or background band, and check at thumbnail size.
+
+**Filters at full strength.** Skin tones and detail suffer first. Start at half intensity and stop when it looks natural.
+
+**Ignoring the source photo for ID pictures.** Perfect dimensions cannot rescue shadows, busy backgrounds, or a tilted head. Get the capture right, then crop.
+
+**Uploading sensitive photos to unknown servers.** Prefer tools that process locally in the browser, especially for documents and family pictures.
+
+## Frequently asked questions
+
+### Does resizing an image reduce its quality?
+
+Shrinking an image discards pixels, but done with high-quality smoothing it looks clean — often sharper per inch than the original. Enlarging is the risky direction, because the software must invent detail. Keep originals so you can always re-export.
+
+### What image size should I use for a website?
+
+For most content images, 1200–1600 pixels on the long edge is plenty, exported as WebP or JPEG around quality 80–85. Hero images on large screens may justify 1920 pixels. Anything beyond that mostly slows the page down.
+
+### Why did my PNG screenshot become blurry as a JPEG?
+
+JPEG compression is designed for photographs and struggles with sharp edges and small text. Screenshots, diagrams, and logos usually belong in PNG or WebP lossless, where text stays crisp.
+
+### Can I make a valid passport photo at home?
+
+Often yes, if your country allows self-taken photos and you follow its specification exactly: plain background, even light, correct dimensions, recent likeness. Use a cropping tool for dimensions, check the official rules, and retake rather than submit a doubtful photo.
+
+### Are browser image tools private?
+
+They can be, when processing happens locally with the Canvas API and nothing is uploaded. That is the design to look for — and the approach behind the image tools on meridianparagon.com, where MeridianParagon keeps tasks in your tab instead of on a server.
+
+<KeyPoints>
+- Pixel dimensions, print resolution, and aspect ratio are separate ideas; confusing them causes distortion, blurry prints, and rejected uploads.
+- JPEG suits photographs, PNG suits screenshots and graphics, and WebP is a strong web default — conversion between formats always involves trade-offs, never free quality.
+- The Canvas API lets browsers resize, convert, and compose images locally, so well-built browser tools never need your photos to leave your device.
+- Batch resizing, collage layout, legible text overlays, restrained filters, and strict passport-photo cropping cover most everyday image jobs in seconds.
+- MeridianParagon gathers these as free online tools at meridianparagon.com — no sign-up tools for the small image tasks that should never require installing anything.
+</KeyPoints>
