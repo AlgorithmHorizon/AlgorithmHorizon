@@ -1,0 +1,144 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+You pick a vivid teal on your laptop, send the file to a printer, and the brochure comes back a dull blue-green. Or a photo that glowed on your phone looks flat on a website. Nothing simple went wrong. The colour was translated — from light to ink, from one device's range to another's, and sometimes from a wide modern display to a narrower old standard. Colour is not a fixed label attached to a file. It is a negotiation between physics, numbers, and human vision.
+
+A screen adds light; a printer subtracts it with ink. Every device reproduces only a limited set of colours, its gamut, and file numbers mean nothing until software knows their colour space. Understand those ideas and shade shifts become predictable.
+
+![Colour gamut diagram comparing sRGB, Display P3 and CMYK print colour spaces as overlapping shapes of light and ink](/images/how-colour-works-on-screens-and-in-print.jpg)
+
+## Additive colour: screens add light
+
+A screen starts from darkness. Each pixel contains red, green, and blue subpixels — tiny lights, or filters in front of a backlight — and colour is created by turning them up in different proportions. This is additive mixing. No light is black. Red plus green makes yellow, green plus blue makes cyan, blue plus red makes magenta, and all three at full intensity make white.
+
+Additive mixing explains why screen colours can feel luminous. A saturated blue on an OLED phone is literally emitting blue light toward your eyes. Paper cannot do that; it can only reflect light that falls on it. So the most electric screen colours often have no honest equivalent in ink. When software converts them for print, it moves them to the nearest printable colour, which is usually darker, duller, or shifted in hue.
+
+## Subtractive colour: print subtracts light
+
+Print starts from the opposite end. White paper reflects most light that hits it. Ink acts as a filter: cyan absorbs red, magenta absorbs green, and yellow absorbs blue. Layering inks subtracts more of the spectrum, so cyan, magenta, and yellow together should theoretically make black. In practice they make a muddy dark brown, because real inks are imperfect. Printers therefore add black ink, known as K for "key". The result is CMYK, the four-colour process used for books, magazines, packaging, and most commercial printing.
+
+Subtractive colour also depends on viewing light: a poster under warm shop lighting differs from the same poster under cool office light, because the paper reflects a different spectrum. Serious print work is therefore checked under controlled lighting.
+
+<Callout title="The core idea">
+Screens add light to black; print subtracts light from white paper. Because the starting points and materials differ, the same numbers cannot produce identical results in both worlds. Conversion is translation, not copying.
+</Callout>
+
+## RGB, hex, and HSL: writing screen colour
+
+On the web, colour is usually written in the sRGB space. Hexadecimal notation such as `#1E90FF` packs red, green, and blue into pairs of hex digits, each from 00 to FF, or 0 to 255 in decimal. The form `rgb(30, 144, 255)` says the same thing more readably. Both describe coordinates inside a particular colour space, not absolute colours in nature. The same numbers interpreted as Display P3 would describe a more saturated colour, which is why profiles matter.
+
+HSL — hue, saturation, lightness — describes the same colours from a human angle. Hue is an angle around a colour wheel, saturation is how grey or vivid the colour is, and lightness runs from black through the pure hue to white. HSL is convenient for palettes and hover states, because you can rotate hue or adjust lightness while keeping a family resemblance. Equal HSL steps do not look equal, though; newer CSS spaces such as OKLCH are more perceptually even and can reach wide-gamut colours.
+
+```css
+/* The same blue, written three ways */
+.brand-hex { color: #1e90ff; }
+.brand-rgb { color: rgb(30 144 255); }
+.brand-hsl { color: hsl(210 100% 56%); }
+
+/* Wide-gamut colour only P3 screens show fully */
+.brand-p3 { color: color(display-p3 0.05 0.55 1); }
+
+/* Perceptually even palette steps */
+.brand-oklch { color: oklch(0.65 0.18 250); }
+```
+
+| Notation | Example | What it describes | Typical use |
+| --- | --- | --- | --- |
+| Hex | `#1E90FF` | sRGB channels in base 16 | Web design, brand guidelines |
+| RGB | `rgb(30, 144, 255)` | sRGB channels, 0 to 255 | CSS, image editors |
+| HSL | `hsl(210, 100%, 56%)` | Hue, saturation, lightness | Palettes, themes |
+| CMYK | `cmyk(88%, 44%, 0%, 0%)` | Cyan, magenta, yellow, black ink | Commercial print |
+| Display P3 | `color(display-p3 0.05 0.55 1)` | Wide-gamut RGB coordinates | Modern phones, photos |
+
+## Bit depth, gradients, and HDR
+
+Each channel's precision is its bit depth. Standard 8-bit colour gives 256 levels per channel and about 16.7 million combinations, which sounds generous until a smooth sky gradient shows visible bands. The eye is sensitive to steps in gentle transitions, especially in dark areas. Ten-bit colour gives 1,024 levels per channel — over a billion combinations — and largely removes banding. Photo editors often work in 16-bit for extra headroom before final export.
+
+HDR is about brightness too. SDR screens peak at a few hundred nits; HDR displays reach 1,000 nits or more in highlights, with metadata for mapping the scene to each screen. Editing HDR on an SDR monitor, or the reverse, is another source of surprises.
+
+## Gamuts: sRGB, Display P3, and Rec. 2020
+
+A gamut is the full set of colours a device or standard can represent. sRGB, defined in 1996, became the default language of the web. It is relatively small, especially in saturated greens and cyans, but it is everywhere, which makes it safe. Display P3, popularised by Apple and now common in phones, tablets, and laptops, covers roughly a quarter more colour volume than sRGB, with richer reds and greens. Rec. 2020, the ultra-high-definition television standard, is wider still — so wide that no consumer display reproduces all of it.
+
+Trouble begins when content made in a wide gamut is shown on a narrow one, or the reverse. A P3 photo displayed as if it were sRGB looks oversaturated. An sRGB image stretched to fill a P3 screen without colour management also looks oversaturated, because the numbers are read in the wrong space. Properly tagged files avoid both errors: the profile says what the numbers mean, and the system converts them to the display's gamut, clipping or compressing colours outside it.
+
+<Callout title="Why photos look washed out online">
+A common cause is exporting a wide-gamut photo without its profile, or converting to sRGB incorrectly. The browser assumes sRGB, saturated colours collapse inward, and the image looks flat. Exporting for the web in sRGB, with the profile embedded, is still the safest default.
+</Callout>
+
+## CMYK printing and halftones
+
+A press cannot lay down a continuous wash of ink at every point. Instead it prints tiny dots in a halftone screen. From a normal distance your eye blends the dots and the paper between them into continuous tone. Larger dots mean more ink and a darker colour; smaller dots let more paper show through. Each CMYK ink gets its own screen angle so the patterns interlock into a rosette rather than obvious rows.
+
+Halftoning has quirks. Pale tints can break up because tiny dots are hard to hold on press. Total ink must be limited, often around 300 percent, or paper gets soggy and colours muddy. Rich black looks deeper in large areas but risks coloured fringes in small text.
+
+## Spot colours and Pantone
+
+Some colours cannot be built reliably from CMYK: a corporate orange that must match on every box, a metallic gold, a fluorescent pink. Printers use spot colours for these — premixed inks printed from their own plate. The best-known catalogue is the Pantone Matching System, which gives each ink a number and a printed swatch so a designer and printer in different countries can agree on the target. Spot colours cost more, because they add plates and press time, but they deliver consistency process colour cannot promise.
+
+On screen a spot colour is only a simulation, and may be noticeably off. Judging Pantone from a monitor is like judging fabric from a photograph; the physical swatch book remains the reference.
+
+## ICC profiles and calibration
+
+Colour management ties this together through ICC profiles. A profile describes how a device behaves: a monitor's primaries and white point, a printer-and-paper combination's response, a camera's rendering. With source and destination profiles, software converts through a device-independent reference space, so appearance is preserved as well as physics allows. Embedding the profile in an image is what lets other software interpret its numbers correctly.
+
+Calibration is the companion step. Monitors drift and ship tuned for showroom punch, not accuracy. A colorimeter measures test patches so software can build a profile and set a target white point and brightness. Printers are profiled per paper. Devices stay different, but translation becomes honest and repeatable.
+
+## Colour blindness and accessible contrast
+
+Colour is also a human variable. Around one in twelve men and one in two hundred women have some colour vision deficiency, most commonly difficulty distinguishing red from green. Designs that encode meaning in colour alone — red error versus green success, chart lines distinguished only by hue — fail those users. The fix is redundancy: pair colour with icons, labels, patterns, or position, so information survives even when hue does not.
+
+Contrast matters for everyone: guidelines recommend at least 4.5:1 for normal text and 3:1 for large text. Pale grey on white may look elegant in a design tool and be unreadable in sunlight. Check contrast, simulate colour blindness, and view work in greyscale.
+
+## Watermarks, borders, and backgrounds
+
+Everyday editing meets the same physics. A watermark is usually semi-transparent white or black text over a photo. On a bright sky a white watermark vanishes; on a dark jacket a black one disappears. Editors solve this with a subtle drop shadow, a mid-grey tone, or blending modes that adapt to what is underneath. Placing the mark over a busy, mid-tone area also makes it harder to crop or clone out.
+
+Borders and backgrounds change perceived colour too, through simultaneous contrast. A white border makes an image feel brighter; a black background deepens shadows and makes colours glow. The numbers are unchanged, but how every colour is seen changes, so check the final presentation context.
+
+## Wide-gamut images with AVIF
+
+Modern formats are catching up with modern displays. JPEG was built around 8-bit, sRGB-era assumptions. AVIF, based on the AV1 video codec, supports 10-bit and 12-bit colour, wide-gamut spaces including Rec. 2020, and HDR metadata, at smaller file sizes than JPEG for comparable quality. A P3 photo saved as AVIF can keep its saturated greens and smooth gradients on capable screens, while colour-managed browsers convert it gracefully for older displays.
+
+Keep a wide-gamut master and export per destination: sRGB for the web, P3 for modern devices, CMYK for print. Converting early and discarding the master loses colours permanently.
+
+## Common mistakes
+
+- **Designing in RGB and converting to CMYK at the last minute.** Saturated colours will shift; soft-proof in CMYK early.
+- **Exporting without an embedded profile.** Untagged files are assumed to be sRGB, so wide-gamut images look washed out or oversaturated.
+- **Judging print on an uncalibrated, overly bright monitor.** Calibrate, and lower brightness to a realistic level.
+- **Using colour alone for meaning.** Red/green status indicators exclude colour-blind users; add icons or labels.
+- **Ignoring contrast ratios.** Light text on light backgrounds fails accessibility and real-world readability.
+- **Expecting a spot colour to match its screen preview.** Check the printed swatch, not the monitor.
+
+## Frequently asked questions
+
+### Why do printed colours look darker than on screen?
+
+Screens emit light and are usually brighter than paper under room lighting, so colours appear more luminous there. Print also has a smaller gamut for many saturated colours. Calibrating your monitor, reducing brightness, and soft-proofing with the printer's CMYK profile brings expectations closer to the result.
+
+### Should I design in sRGB or Display P3?
+
+For the general web, sRGB is the safe default because every device handles it correctly. If your audience mostly uses modern phones and laptops, tagged P3 gives richer photographic colour, provided you test the sRGB fallback. Keep masters wide and export per destination.
+
+### What is the difference between a colour space and a profile?
+
+A colour space such as sRGB or Display P3 is a standard definition of primaries, white point, and transfer curve. An ICC profile describes a specific device, or a standard space, so software can convert accurately between devices. The space defines the language; the profile says how a device speaks it.
+
+### Can CMYK match a bright RGB colour?
+
+Often it cannot. Electric blues, neon greens, and vivid oranges fall outside the CMYK gamut of ink on paper, so conversion moves them to the nearest printable, duller colour. If an exact vivid brand colour is essential in print, a spot ink is the usual solution.
+
+### How do I make a palette colour-blind friendly?
+
+Avoid red-versus-green distinctions, choose colours differing in lightness as well as hue, and pair colour coding with labels, icons, or patterns. Test with a simulator and in greyscale; if the design makes sense without hue, it works for almost everyone.
+
+<KeyPoints>
+- Screens add red, green, and blue light; print subtracts light with cyan, magenta, yellow, and black ink — conversion always involves compromise.
+- Hex, RGB, and HSL are coordinates in a space such as sRGB; the same numbers mean different colours in Display P3 or Rec. 2020.
+- sRGB is the safe web default, Display P3 is wider and common on modern devices, and CMYK is narrower in saturated colours.
+- Halftone dots, ink limits, and spot colours such as Pantone are physical print realities that screen previews only approximate.
+- ICC profiles and calibration make translation accurate and repeatable; embedding profiles prevents washed-out exports.
+- Accessible design needs sufficient contrast and meaning that does not depend on hue alone.
+- Keep wide-gamut, high-bit-depth masters — AVIF preserves them well — and export sRGB, P3, or CMYK versions per destination.
+</KeyPoints>

@@ -1,0 +1,131 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+Ask a computer what time it is and it will answer instantly, confidently, and — surprisingly often — in a way that is subtly wrong for somebody. A meeting lands an hour early after a daylight saving change. A birthday is celebrated a day late because a date was converted through a time zone it never belonged to. A billing job fires twice, or not at all, on the one night a year when 2:30 a.m. does not exist. These bugs come from the fact that "time" in software is not one concept but at least four — an instant, a wall-clock reading, a calendar date, and a duration — and most tools historically blurred them together. This article untangles them: epochs, UTC and the time zone database, leap years and seconds, the world's calendars, and the arithmetic traps behind the same bugs decade after decade.
+
+![World map with time zone bands, calendar pages from different calendar systems and a timeline of epoch timestamps](/images/how-computers-handle-dates-time-zones-and-calendars.jpg)
+
+## The epoch: counting seconds from an arbitrary zero
+
+Deep down, most systems represent an instant as a single number: seconds (or milliseconds, or nanoseconds) elapsed since a fixed starting point called an **epoch**. The most famous is the Unix epoch, midnight UTC at the start of 1 January 1970. A Unix timestamp such as `1700000000` means 1.7 billion seconds after that moment — 14 November 2023, 22:13:20 UTC. The number knows nothing about calendars or daylight saving; it is just a point on a line, which is why sorting timestamps sorts events and subtracting two gives a duration.
+
+Other ecosystems chose different zeros. Windows FILETIME counts 100-nanosecond intervals from 1601. Excel counts days from the end of 1899 and, for Lotus 1-2-3 compatibility, pretends 1900 was a leap year. GPS time counts from 1980 and inserts no leap seconds, so it now differs from UTC by 18 seconds. None of these choices is "correct"; they are conventions, and converting between them means adding the right offset — provided you know which convention and unit a number uses. Milliseconds read as seconds land around the year 55000; seconds read as milliseconds land in January 1970. That mix-up is one of the most common date bugs in production.
+
+<Callout title="An instant is not a date">
+A timestamp answers "when did it happen?" A calendar date answers "which day was it, for whom?" Converting between the two always requires a time zone — and if your data does not have one, inventing one is how birthdays drift by a day.
+</Callout>
+
+## UTC, time zones, and the database behind them
+
+**UTC** (Coordinated Universal Time) is the world's reference clock, a single zone-free scale from which every local time is an offset. Tokyo is UTC+9 year-round; London is UTC+0 in winter and UTC+1 in summer; Kathmandu is UTC+5:45. Such offsets are a reminder that time zones are political decisions, not geography, and governments redraw them whenever they please.
+
+That is why serious software does not hard-code offsets. It uses the **IANA Time Zone Database** (tzdata, or zoneinfo), rules for every region on Earth under names like `America/New_York`, `Europe/London`, and `Asia/Dhaka`, including each place's full history of offsets and daylight saving. Countries change the rules with little notice — Samoa skipped 30 December 2011 entirely when it jumped the date line — so tzdata is updated several times a year, and a stale copy is a latent bug.
+
+Daylight saving creates two classic pathologies. In spring, clocks jump forward and an hour **does not exist**: 2:30 a.m. on the second Sunday in March in New York never happens. This is a **gap**. In autumn, clocks fall back and an hour **happens twice** — a **fold** — so a bare local time there is ambiguous; only the offset disambiguates it. Code scheduling "daily at 2:30 a.m." will eventually meet both, usually in production.
+
+## Calendars: the Gregorian system and its rivals
+
+A calendar is an algorithm for naming days, and the one most software assumes — the **Gregorian calendar** — is itself a patch. Introduced in 1582 to fix the Julian calendar's drift, it makes a year a leap year if divisible by 4, except century years, which are leap only if divisible by 400: 2000 was a leap year, 1900 was not. The average year is 365.2425 days, close to the tropical year's 365.2422. Adoption was staggered — Britain switched in 1752, dropping eleven days; Russia in 1918 — so older historical dates are ambiguous unless you know which calendar the record used.
+
+Nor is it universal in daily life. The **Islamic calendar** is purely lunar — twelve months of 29 or 30 days, a year of about 354 days — so Ramadan migrates through the seasons over 33 years. The **Hebrew calendar** is lunisolar, inserting a thirteenth month in seven years out of nineteen. The **Bengali calendar**, used in Bangladesh and West Bengal, is solar, its year beginning in mid-April with Pohela Boishakh; Bangladesh reformed it in 1987 and 2019 so month lengths are fixed and its leap day aligns with 29 February. Ethiopia has thirteen months and a year number seven to eight years behind; Thailand's Buddhist Era is 543 ahead; Japan keeps era names beside Gregorian years. International software meets several of these, which is why mature libraries (ICU, Java's `java.time` chronologies) treat the calendar as pluggable rather than assuming Gregorian rules.
+
+Layered on top is the **leap second**. UTC follows atomic clocks, but Earth's rotation is irregular and slowing, so occasionally 23:59:60 is inserted to keep UTC within 0.9 seconds of solar time; twenty-seven have been added since 1972. Announced only months ahead, they cannot be computed far in advance, and many systems "smear" the extra second across surrounding hours instead of stepping the clock. In 2022 metrology bodies voted to relax the tolerance by 2035, effectively ending leap seconds for at least a century.
+
+| Concept | Example | What it means |
+| --- | --- | --- |
+| Instant | `2026-12-29T16:53:46Z` | One point in time, same everywhere |
+| Zoned date-time | `2026-12-29T22:53:46+06:00[Asia/Dhaka]` | An instant plus the rules for displaying it locally |
+| Local date-time | `2026-12-29T22:53:46` | A wall-clock reading; ambiguous without a zone |
+| Local date | `2026-12-29` | A calendar day; no time, no zone |
+| Duration | `PT36H` | A length of time, not a point in time |
+| Period | `P1M` | One calendar month — 28 to 31 days depending on when |
+
+## Date arithmetic is not arithmetic
+
+Calendar units are not fixed lengths. A month is 28 to 31 days, a year 365 or 366, and a local day is 23 or 25 hours on daylight saving transitions. Adding one month to 31 January gives 28 February in most libraries — and another month gives 28 March, not 31 March; the starting day is lost. Adding 24 hours and adding one calendar day are different operations that agree most days and disagree exactly when it matters.
+
+Age calculations have their own folklore: the legal birthday of someone born on 29 February varies by jurisdiction, and dividing elapsed milliseconds by a 365.25-day year fails around birthdays. The reliable method is calendar-aware — whole years, then months, then days — as libraries expose in period-between operations. Likewise "in 30 days" (a duration) and "on the 30th of next month" (a calendar target) are different intents; code should say which it means.
+
+```python
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+ny = ZoneInfo("America/New_York")
+start = datetime(2026, 3, 7, 12, 0, tzinfo=ny)   # day before spring forward
+
+plus_24h = start + timedelta(hours=24)          # 13:00 local next day
+plus_1_day = (start.replace(tzinfo=None) + timedelta(days=1)).replace(tzinfo=ny)
+
+print(plus_24h)    # 2026-03-08 13:00:00-04:00  (23-hour day)
+print(plus_1_day)  # 2026-03-08 12:00:00-04:00  (same wall-clock time)
+```
+
+Neither answer is wrong. They answer different questions, and choosing the wrong one is the bug.
+
+## Wall clocks, monotonic clocks, and keeping them honest
+
+Operating systems keep two clocks. The **wall clock** gives date and time of day and can jump when corrected. The **monotonic clock** only moves forward at a steady rate, with no meaningful epoch; it exists for measuring intervals. Timing a timeout or cache expiry with the wall clock invites trouble — a backward clock step can stretch a "five-minute" timeout to an hour. Use monotonic time for durations, wall time only for human-facing timestamps.
+
+Wall clocks stay honest through the **Network Time Protocol (NTP)**, which synchronises machines to reference clocks, typically within milliseconds. NTP estimates network delay, filters noisy samples, and slews the clock's rate so corrections cause no jumps. Even so, two servers routinely disagree by milliseconds and sometimes by seconds, so ordering events across machines by timestamp alone is unreliable; systems needing a single order use logical clocks or consensus instead.
+
+<Callout title="Store the instant, display the zone">
+For anything that happened at a moment in time, store UTC (or an epoch timestamp) and convert to the viewer's zone only for display. For future local events — "9 a.m. in Berlin, whatever the offset is then" — store the local time plus the zone name, because the rules may change before the event arrives.
+</Callout>
+
+## Storing and exchanging time: ISO 8601
+
+The safest text format for instants is **ISO 8601** — `2026-12-29T22:53:46+06:00` — where the offset makes the instant unambiguous; `Z` means UTC. Formats like `12/29/2026` are a liability, since much of the world reads dates day-first. A value with no offset is not an instant; treat it as a local reading and ask which zone it belongs to before doing arithmetic.
+
+Store what the value *is*. A payment or log line is an instant: store UTC. A shop's opening time or recurring 9 a.m. stand-up is a local time plus zone, tied to the wall clock where it happens. A birth date or invoice due date is a plain calendar date; attaching a zone invites the off-by-one-day bug for viewers in another hemisphere. Most "time zone bugs" are category errors among these three.
+
+## The astronomy underneath
+
+Calendars exist because the sky is irregular. The Moon's cycle is about 29.53 days, so lunar months alternate 29 and 30 days and phases drift against any fixed grid; computing a phase from a known new moon and the synodic month is fine for display, though religious observance often depends on actual sighting. The year is 365.2422 days — no whole number of months or days — so every calendar compromises among day, month, and year. Leap years, months, and seconds are the same idea at different scales: corrections inserted because nature does not use round numbers.
+
+## Y2K, 2038, and the bugs that never die
+
+Two deadlines illustrate the storage side. **Y2K** came from two-digit years, making 2000 indistinguishable from 1900; its quiet New Year reflected years of remediation, not an imaginary risk. The **Year 2038 problem** is the same shape in binary: signed 32-bit Unix seconds overflow on 19 January 2038, wrapping to 1901. Modern 64-bit systems are immune, but 32-bit embedded devices, old file formats, and 32-bit database timestamp columns still carry the risk. Every fixed-width time field has a horizon; the question is whether anyone wrote it down.
+
+## Common mistakes
+
+- Storing local times without a zone or offset, then converting them later as if the zone were known.
+- Assuming every day has 24 hours and every month has 30 days when adding or subtracting.
+- Using the wall clock to measure timeouts and durations instead of a monotonic clock.
+- Parsing ambiguous formats like `03/04/2026` without knowing whether they are day-first or month-first.
+- Hard-coding a UTC offset for a city instead of using its IANA zone name, which breaks at the next daylight saving change.
+- Treating a birth date or due date as a timestamp, so it shifts by a day for viewers in other zones.
+- Mixing seconds and milliseconds in timestamps, producing dates in 1970 or the far future.
+- Shipping an outdated copy of the time zone database and never updating it.
+
+## Frequently asked questions
+
+### Should I store everything in UTC?
+
+Store instants in UTC, yes — but future local events as local time plus zone name, and pure dates as dates. Applied blindly, "everything in UTC" creates the bugs it aims to prevent.
+
+### Why does adding one day sometimes give a different time of day?
+
+Local days are not always 24 hours: on transition days they last 23 or 25, so adding 24 elapsed hours lands an hour from the same wall-clock reading. Decide whether you mean elapsed or calendar time.
+
+### What is the difference between UTC and GMT?
+
+GMT is a time zone (UK winter) and historically a solar time scale; UTC is the atomic-clock standard modern systems use. They coincide within a second, but `Etc/GMT+5`-style names reverse the sign relative to intuition — a classic confusion.
+
+### How do leap seconds affect my code?
+
+Most code never notices: the system smears the second or timestamps repeat for one second. Trouble hits code assuming every minute has 60 seconds, or measuring intervals with the wall clock. A monotonic clock avoids nearly all of it.
+
+### My dates are off by one day for some users. Why?
+
+A plain date was probably stored as midnight UTC, then rendered in a zone behind UTC, where it is still the previous evening. Keep dates as dates end to end.
+
+<KeyPoints>
+- An instant, a wall-clock reading, a calendar date, and a duration are four different concepts; most time bugs are category errors among them.
+- Unix timestamps count seconds from 1970 UTC; other systems use other epochs and units, and mixing them up is a classic failure.
+- Time zones are political rules, maintained in the IANA database; daylight saving creates nonexistent times (gaps) and ambiguous times (folds).
+- The Gregorian calendar is one system among many — Islamic, Hebrew, Bengali, Ethiopian and others make different compromises between sun and moon.
+- Calendar arithmetic is not fixed-length arithmetic: months vary, local days can be 23 or 25 hours, and age calculations need calendar-aware logic.
+- Use a monotonic clock for measuring intervals, NTP-disciplined wall clocks for timestamps, and ISO 8601 with an offset for exchanging instants.
+- Store instants in UTC, future local events as local time plus zone name, and pure dates as dates.
+- Every fixed-width time field has a horizon, from Y2K's two-digit years to the 2038 overflow of 32-bit Unix time.
+</KeyPoints>
