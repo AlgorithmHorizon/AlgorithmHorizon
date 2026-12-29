@@ -34,6 +34,58 @@ export type Post = {
 // light metadata list even as the catalogue grows toward 1,000 articles.
 export const posts: Post[] = [
   {
+    slug: 'how-video-streaming-works', title: 'How Video Streaming Works: Codecs, Adaptive Bitrate and the CDN Behind Every Play Button',
+    description: 'Codecs, transcoding ladders, HLS and DASH segments, adaptive bitrate and CDN edge caches: what happens between pressing play and seeing the picture.',
+    category: 'Systems & Networks', date: '2026-12-29', tags: ['Video Streaming', 'Codecs', 'CDN', 'Adaptive Bitrate', 'HLS'],
+    readTime: 12, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/how-video-streaming-works.jpg', popular: 94,
+    tools: [
+      { name: 'Add Audio to Video', url: 'https://meridianparagon.com/add-audio-to-video', blurb: 'Add a soundtrack or voiceover to a video clip.' },
+      { name: 'Add Subtitles to Video', url: 'https://meridianparagon.com/add-subtitles-to-video', blurb: 'Burn subtitles into a video for silent viewing.' },
+      { name: 'Add Text to Video', url: 'https://meridianparagon.com/add-text-to-video', blurb: 'Overlay titles and captions on your video.' },
+      { name: 'Add Watermark to Video', url: 'https://meridianparagon.com/add-watermark-to-video', blurb: 'Mark your video with a watermark before sharing.' },
+      { name: 'AVI to MP4 Converter', url: 'https://meridianparagon.com/avi-to-mp4', blurb: 'Convert AVI video into widely supported MP4.' },
+    ],
+  },
+  {
+    slug: 'how-digital-audio-works', title: 'How Digital Audio Works: Sampling, Bit Depth and Why MP3 Files Are So Small',
+    description: 'Sampling, Nyquist, bit depth, PCM, psychoacoustic compression and loudness: how sound becomes numbers and back again.',
+    category: 'Computer Science', date: '2026-12-29', tags: ['Digital Audio', 'Sampling', 'MP3', 'Codecs', 'Signal Processing'],
+    readTime: 13, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/how-digital-audio-works.jpg', popular: 92,
+    tools: [
+      { name: 'Audio Fade', url: 'https://meridianparagon.com/audio-fade', blurb: 'Fade audio in or out smoothly at the edges.' },
+      { name: 'Audio Info', url: 'https://meridianparagon.com/audio-info', blurb: 'Inspect the format, bitrate and duration of an audio file.' },
+      { name: 'Audio Looper', url: 'https://meridianparagon.com/audio-looper', blurb: 'Loop a section of audio seamlessly.' },
+      { name: 'Audio Speed Changer', url: 'https://meridianparagon.com/audio-speed-changer', blurb: 'Speed audio up or slow it down.' },
+      { name: 'Audio Splitter', url: 'https://meridianparagon.com/audio-splitter', blurb: 'Split a long audio file into parts.' },
+    ],
+  },
+  {
+    slug: 'how-colour-works-on-screens-and-in-print', title: 'How Colour Works on Screens and in Print: RGB, CMYK, Gamuts and Why Your Design Changes Shade',
+    description: 'Additive and subtractive colour, RGB and CMYK, gamuts, ICC profiles and spot colours: why the same design looks different on screen and on paper.',
+    category: 'Web Development', date: '2026-12-29', tags: ['Colour', 'RGB', 'CMYK', 'Design', 'Accessibility'],
+    readTime: 12, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/how-colour-works-on-screens-and-in-print.jpg', popular: 90,
+    tools: [
+      { name: 'Add Border to Image', url: 'https://meridianparagon.com/add-border-to-image', blurb: 'Frame an image with a clean border.' },
+      { name: 'Add Watermark to Image', url: 'https://meridianparagon.com/add-watermark-to-image', blurb: 'Protect an image with a visible watermark.' },
+      { name: 'AVIF Converter', url: 'https://meridianparagon.com/avif-converter', blurb: 'Convert images to and from the AVIF format.' },
+      { name: 'Background Changer', url: 'https://meridianparagon.com/background-changer', blurb: 'Replace the background of a photo.' },
+      { name: 'Colour CMYK Pantone Converter', url: 'https://meridianparagon.com/color-cmyk-pantone-converter', blurb: 'Convert colours between screen, print and spot values.' },
+    ],
+  },
+  {
+    slug: 'how-computers-handle-dates-time-zones-and-calendars', title: 'How Computers Handle Dates, Time Zones and Calendars: Epochs, Leap Seconds and the Bugs That Never Die',
+    description: 'Unix epochs, UTC, the time zone database, daylight saving gaps, leap years and world calendars: why date and time code breaks in surprising ways.',
+    category: 'Programming', date: '2026-12-29', tags: ['Date and Time', 'Time Zones', 'Calendars', 'UTC', 'Programming'],
+    readTime: 13, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/how-computers-handle-dates-time-zones-and-calendars.jpg', popular: 91,
+    tools: [
+      { name: 'Age Calculator', url: 'https://meridianparagon.com/age-calculator', blurb: 'Work out an exact age from a date of birth.' },
+      { name: 'Age in Days Calculator', url: 'https://meridianparagon.com/age-in-days-calculator', blurb: 'See how many days old someone is.' },
+      { name: 'Bangla Calendar', url: 'https://meridianparagon.com/bangla-calendar', blurb: 'Browse the Bengali calendar alongside Gregorian dates.' },
+      { name: 'Bangla Date Converter', url: 'https://meridianparagon.com/bangla-date-converter', blurb: 'Convert dates between Bengali and Gregorian calendars.' },
+      { name: 'Moon Phase', url: 'https://meridianparagon.com/moon-phase', blurb: 'Check the current phase of the moon.' },
+    ],
+  },
+  {
     slug: 'how-containers-work-namespaces-and-cgroups', title: 'How Containers Work: Namespaces, cgroups and the Kernel Tricks Behind Docker',
     description: 'Namespaces, cgroups, overlay filesystems and runtimes explained: the Linux kernel features that make containers fast, isolated and useful.',
     category: 'Systems & Networks', date: '2026-12-29', tags: ['Containers', 'Docker', 'Linux', 'Namespaces', 'cgroups'],
