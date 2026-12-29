@@ -4,4 +4,4 @@
 3:[["children",{"s":"__PAGE__","h":160}]]
 2:[["children",{"s":{"n":"slug","t":"d","k":"how-caching-works-from-cpu-to-cdn","s":[]},"h":131168,"c":"$Q3"}]]
 1:[["children",{"s":"posts","h":262240,"c":"$Q2"}]]
-0:{"b":"ZOgAjaqGH43celDg4vwue","t":{"t":{"s":"","h":262224,"c":"$Q1"}}}
+0:{"b":"nEh2hghDmdnkD0aIEGn1E","t":{"t":{"s":"","h":262224,"c":"$Q1"}}}
