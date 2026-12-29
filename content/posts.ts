@@ -34,6 +34,58 @@ export type Post = {
 // light metadata list even as the catalogue grows toward 1,000 articles.
 export const posts: Post[] = [
   {
+    slug: 'how-containers-work-namespaces-and-cgroups', title: 'How Containers Work: Namespaces, cgroups and the Kernel Tricks Behind Docker',
+    description: 'Namespaces, cgroups, overlay filesystems and runtimes explained: the Linux kernel features that make containers fast, isolated and useful.',
+    category: 'Systems & Networks', date: '2026-12-29', tags: ['Containers', 'Docker', 'Linux', 'Namespaces', 'cgroups'],
+    readTime: 13, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/how-containers-work-namespaces-and-cgroups.jpg', popular: 91,
+    tools: [
+      { name: 'TOML to INI Converter', url: 'https://meridianparagon.com/toml-ini-converter', blurb: 'Convert configuration between TOML and INI formats.' },
+      { name: 'Pastebin', url: 'https://meridianparagon.com/pastebin', blurb: 'Share a block of text or code with a link.' },
+      { name: 'Lorem Code Generator', url: 'https://meridianparagon.com/lorem-code-generator', blurb: 'Generate placeholder code for layouts and mockups.' },
+      { name: 'Placeholder Image Generator', url: 'https://meridianparagon.com/placeholder-image-generator', blurb: 'Create placeholder images at any size.' },
+      { name: 'Contrast Checker', url: 'https://meridianparagon.com/contrast-checker', blurb: 'Check colour contrast for readable interfaces.' },
+    ],
+  },
+  {
+    slug: 'how-qr-codes-work', title: 'How QR Codes Work: Finder Patterns, Error Correction and Why a Damaged Code Still Scans',
+    description: 'Finder patterns, encoding modes, Reed-Solomon error correction and masking: how QR codes store data and survive damage.',
+    category: 'Computer Science', date: '2026-12-29', tags: ['QR Codes', 'Error Correction', 'Encoding', 'Computer Science'],
+    readTime: 13, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/how-qr-codes-work.jpg', popular: 93,
+    tools: [
+      { name: 'Dynamic QR Code Generator', url: 'https://meridianparagon.com/dynamic-qr', blurb: 'Create a QR code whose destination you can update.' },
+      { name: 'QR Code Scanner', url: 'https://meridianparagon.com/qr-code-scanner', blurb: 'Scan and decode a QR code in your browser.' },
+      { name: 'UTM Link Builder', url: 'https://meridianparagon.com/utm-link-builder', blurb: 'Build campaign URLs with UTM parameters.' },
+      { name: 'URL Shortener', url: 'https://meridianparagon.com/url-shortener', blurb: 'Shorten a long link for sharing.' },
+      { name: 'WhatsApp Link Generator', url: 'https://meridianparagon.com/whatsapp-link-generator', blurb: 'Create a click-to-chat WhatsApp link.' },
+    ],
+  },
+  {
+    slug: 'everyday-productivity-tools-in-the-browser', title: 'Everyday Productivity Tools in the Browser: Notes, Lists, Invoices and Link Pages Without Another Account',
+    description: 'How MeridianParagon no sign-up browser tools handle notes, lists, invoices and link pages — small jobs done without another account.',
+    category: 'Software Engineering', date: '2026-12-29', tags: ['Productivity', 'MeridianParagon', 'Browser Tools', 'Free Online Tools', 'No Sign-Up Tools'],
+    readTime: 12, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/everyday-productivity-tools-in-the-browser.jpg', popular: 88,
+    tools: [
+      { name: 'Social Media Resizer', url: 'https://meridianparagon.com/social-media-resizer', blurb: 'Resize images for every social platform size.' },
+      { name: 'Social Media Banner Maker', url: 'https://meridianparagon.com/social-media-banner-maker', blurb: 'Design a banner sized for your profile.' },
+      { name: 'Tweet Post Preview', url: 'https://meridianparagon.com/tweet-post-preview', blurb: 'Preview how a post will look before publishing.' },
+      { name: 'Instagram Bio & Caption Generator', url: 'https://meridianparagon.com/instagram-bio-caption-generator', blurb: 'Draft bios and captions that fit the format.' },
+      { name: 'Meme Generator', url: 'https://meridianparagon.com/meme-generator', blurb: 'Add captions to an image and share the result.' },
+    ],
+  },
+  {
+    slug: 'image-tools-in-the-browser-explained', title: 'Image Tools in the Browser Explained: Resize, Convert, Collage and Passport Photos Without Installing Anything',
+    description: 'MeridianParagon image tools explained: resizing, formats, collages, text overlays, filters and passport photos as free online tools in your browser.',
+    category: 'Web Development', date: '2026-12-29', tags: ['Image Tools', 'MeridianParagon', 'Browser Tools', 'Free Online Tools', 'Photo Editing'],
+    readTime: 12, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/image-tools-in-the-browser-explained.jpg', popular: 90,
+    tools: [
+      { name: 'JPG to PNG', url: 'https://meridianparagon.com/jpg-to-png', blurb: 'Convert a JPG image into PNG format.' },
+      { name: 'PNG to WebP', url: 'https://meridianparagon.com/png-to-webp', blurb: 'Convert PNG images to smaller WebP files.' },
+      { name: 'SVG to PNG', url: 'https://meridianparagon.com/svg-to-png', blurb: 'Rasterise an SVG into a PNG image.' },
+      { name: 'Image Compare', url: 'https://meridianparagon.com/image-compare', blurb: 'Compare two images side by side.' },
+      { name: 'Palette Generator', url: 'https://meridianparagon.com/palette-generator', blurb: 'Generate a colour palette for your design.' },
+    ],
+  },
+  {
     slug: 'test-your-devices-in-the-browser', title: 'Test Your Devices in the Browser: Camera, Microphone, Mouse and Screen Checks Before the Call Starts',
     description: 'Use MeridianParagon browser tools to test your camera, microphone, mouse and screen before a call — how browser device access works and what each check proves.',
     category: 'Systems & Networks', date: '2026-12-28', tags: ['Device Testing', 'MeridianParagon', 'Browser Tools', 'Webcam', 'Microphone'],
