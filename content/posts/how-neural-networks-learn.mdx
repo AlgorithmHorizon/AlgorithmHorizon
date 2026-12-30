@@ -1,0 +1,173 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+A neural network is often described as if it thinks or understands. Strip away the theatre and what remains is more interesting: a very large arithmetic function with millions or billions of adjustable numbers inside it, plus a disciplined procedure for nudging those numbers until its answers improve. That procedure — forward pass, loss, backpropagation, gradient descent, repeated over many examples — is the engine behind image recognition, speech transcription, translation, and large language models. This article explains the machinery from first principles. Understand weights, activations, loss functions, and the chain rule, and you understand how neural networks learn, even when modern systems wrap those ideas in enormous scale.
+
+![Layered neural network with glowing nodes and weighted connections, warm signals flowing forward and cyan gradient arrows flowing backward on a chalkboard-style background](/images/how-neural-networks-learn.jpg)
+
+## A neuron is a weighted sum with a bend
+
+The basic unit, usually called a neuron, does something almost disappointingly simple. It receives several numbers as inputs. Each input has a weight, a number saying how much that input should matter. The unit multiplies each input by its weight, adds the results, adds one extra number called a bias, and passes the total through a non-linear activation function. For inputs x1, x2, and x3, it computes z = w1·x1 + w2·x2 + w3·x3 + b, then outputs a = f(z).
+
+The weights and biases are the learnable parameters. Everything a network knows, in any meaningful sense, is encoded in them. There is no separate rule book or symbol table unless the architecture adds one.
+
+Why the bend? Without a non-linear activation, stacking layers accomplishes nothing: a linear function of a linear function is still linear, so a hundred-layer network would collapse into a single layer that can draw only straight decision boundaries. Non-linearity lets each layer reshape the representation so later layers can separate tangled patterns. The classic illustration is XOR, where no single straight line separates the classes, but a small network with a hidden layer can.
+
+Common activations include sigmoid, which squashes values into 0 to 1; tanh, which squashes into −1 to 1; and ReLU, defined as max(0, z). ReLU looks crude — pass positive values unchanged, zero out negative ones — yet it transformed deep learning because its gradient is 0 or 1, keeping signals alive through many layers. Variants such as Leaky ReLU, GELU, and SiLU soften its sharp corner and are now standard in large models.
+
+## Layers turn inputs into representations
+
+Units are arranged in layers. The input layer is the data itself: pixel intensities, token embeddings, sensor measurements. Hidden layers transform those numbers step by step. The output layer produces the answer — a probability per class, a predicted price, or a score for every word in a vocabulary.
+
+In an image network, early layers tend to respond to edges, middle layers to textures and parts, later layers to whole objects. Nobody programmes that hierarchy; it emerges because useful features get reinforced. Width and depth increase capacity, and also the risk of memorising training data.
+
+## The forward pass: making a prediction
+
+Training begins with a forward pass. An example enters, each layer computes its weighted sums and activations, and the final layer emits a prediction. At the start, weights are small random numbers, so predictions are essentially guesses. Random initialisation is not a flaw; it breaks symmetry so different units can specialise instead of learning identical things in lockstep.
+
+For classification, the output layer often uses softmax, converting raw scores called logits into probabilities summing to 1. Logits of 2.0, 1.0, and 0.1 for cat, dog, and bird become roughly 0.66, 0.24, and 0.10. For regression, the output may be a plain number with no squashing.
+
+## Loss functions: turning "wrong" into a number
+
+A prediction alone teaches nothing. The network needs one number measuring how wrong it was, so learning can aim to reduce it. That is the loss function.
+
+For regression, mean squared error averages squared differences between prediction and target, penalising large errors heavily. For classification, cross-entropy penalises the network according to how little probability it assigned to the correct class. Assign 0.99 and the loss is tiny; assign 0.01 and it is large. Cross-entropy keeps its gradient informative even when the network is confidently wrong, exactly when learning signals matter most.
+
+Choosing a loss is choosing what "good" means. Accuracy alone gives no useful gradient because it jumps in steps; a smooth surrogate gives every example a direction for improvement.
+
+| Task | Typical output | Common loss | What it rewards |
+| --- | --- | --- | --- |
+| Image classification | Softmax probabilities | Cross-entropy | High probability on the correct class |
+| Price prediction | Single number | Mean squared error | Predictions close to the true value |
+| Binary yes/no decision | Sigmoid probability | Binary cross-entropy | Confident, correct probabilities |
+| Next-word prediction | Softmax over vocabulary | Cross-entropy | Probability on the actual next word |
+| Regression with outliers | Single number | Huber loss | Closeness without over-reacting to extremes |
+
+## Gradient descent: walking downhill
+
+Imagine the loss as a landscape with one dimension per weight. A million weights make a million-dimensional landscape, beyond visualisation, but the hillside intuition holds. The gradient points in the direction of steepest increase in loss. Step the opposite way, modestly, and loss should fall. Repeat millions of times and the network settles into a good region.
+
+Step size is set by the learning rate, η (eta). Each weight updates as w := w − η · ∂L/∂w, where ∂L/∂w is how much loss would change if that weight alone increased slightly.
+
+The learning rate is arguably the most important hyperparameter in deep learning. Too small and training crawls. Too large and steps overshoot the valley, bouncing or diverging until loss explodes. Practitioners use schedules — start higher, decay later so the network can settle — and warm-up periods to avoid early instability in large models. Optimisers such as Adam adapt the effective step per weight using running averages of gradients, making training far more forgiving, though the underlying idea never changes.
+
+<Callout title="The landscape is not a neat bowl">
+Textbook diagrams show a smooth bowl with one minimum. Real loss surfaces are rugged, with many valleys, plateaus, and saddle points. Modern practice works not because the landscape is simple, but because high-dimensional spaces offer many escape routes and stochastic noise helps avoid poor regions. Good solutions are plentiful; the single global optimum is neither findable nor necessary.
+</Callout>
+
+## Backpropagation: the chain rule, organised
+
+Gradient descent needs a gradient for every weight. Testing each weight separately would need a billion extra forward passes for a billion-weight model. Backpropagation solves this with elegant bookkeeping.
+
+The mathematics is the chain rule. Loss depends on the output, the output on the last hidden layer, that layer on the one before, back to the inputs. Backpropagation sweeps from output to input, maintaining for each unit a delta: how much loss would change if that unit's output changed. Each layer passes deltas backward through the weights and activation derivatives. One backward sweep yields every gradient at roughly the cost of one forward pass.
+
+Frameworks such as PyTorch record forward operations as a graph, then replay it in reverse. Backpropagation is not biology; it is efficient calculus, and its efficiency made deep networks trainable.
+
+This tiny network learns XOR in plain Python, with no framework:
+
+```python
+import random, math
+
+def sigmoid(z): return 1 / (1 + math.exp(-z))
+
+random.seed(7)
+W1 = [[random.uniform(-1, 1) for _ in range(2)] for _ in range(4)]
+b1 = [0.0] * 4
+W2 = [random.uniform(-1, 1) for _ in range(4)]
+b2 = 0.0
+data = [([0, 0], 0), ([0, 1], 1), ([1, 0], 1), ([1, 1], 0)]  # XOR
+lr = 0.5
+
+for epoch in range(4000):
+    total = 0.0
+    for x, y in data:
+        h = [sigmoid(W1[i][0]*x[0] + W1[i][1]*x[1] + b1[i]) for i in range(4)]
+        out = sigmoid(sum(W2[i]*h[i] for i in range(4)) + b2)
+        total += (out - y) ** 2
+        d_out = 2 * (out - y) * out * (1 - out)          # chain rule
+        d_h = [d_out * W2[i] * h[i] * (1 - h[i]) for i in range(4)]
+        for i in range(4):
+            W2[i] -= lr * d_out * h[i]
+            for j in range(2):
+                W1[i][j] -= lr * d_h[i] * x[j]
+            b1[i] -= lr * d_h[i]
+        b2 -= lr * d_out
+    if epoch % 1000 == 0:
+        print(epoch, round(total / len(data), 4))
+```
+
+The loss falls steadily toward zero. Nothing in the script understands XOR; weights simply drift toward values that match the targets. Scale that loop up — more units, more data, matrix operations on graphics processors, automatic differentiation instead of hand-written derivatives — and you have the essence of modern training.
+
+## Batches, epochs, and stochasticity
+
+Updating only after a full dataset is stable but slow to react. Updating after every example is noisy but fast-moving. The compromise is mini-batch training: process 32, 128, or 1024 examples, average their gradients, take one step. One full pass over the training set is an epoch, and training runs for many epochs with reshuffling each time.
+
+Mini-batch noise also helps, nudging the optimiser out of sharp minima that generalise poorly toward flatter regions. Larger batches give cleaner gradients and tolerate larger steps, but cost more per step.
+
+## Generalisation: the only score that counts
+
+A network that memorises training examples is useless. What matters is performance on unseen data, and that gap shapes everyday practice. Data is split three ways: the training set drives weight updates, the validation set tunes choices such as learning rate and when to stop, and the test set is held back for a final honest estimate. Evaluating on training data, or repeatedly peeking at the test set, produces flattering numbers that collapse in production.
+
+Overfitting is fitting noise and quirks of the training set: training loss falls while validation loss rises. Defences include more data, a smaller network, weight decay (pulling weights toward zero), dropout (randomly switching off units during training so no single pathway is relied on), data augmentation (training on transformed copies, such as flipped images), and early stopping. Underfitting is the opposite: too weak a model, or too little training, to capture the pattern at all. Good practice negotiates constantly between the two.
+
+<Callout title="More parameters than examples is not automatically overfitting">
+Modern networks often have more weights than training examples yet generalise well. Optimisation, architecture, and regularisation bias them toward comparatively simple solutions among the many that fit the data. Capacity alone does not doom a model; how it is steered matters more.
+</Callout>
+
+## Vanishing and exploding gradients
+
+Backpropagation multiplies many derivatives. If they are consistently below 1, the product shrinks toward zero travelling backward, and early layers get almost no signal. This vanishing gradient problem crippled early deep networks, especially with sigmoid activations, whose derivative peaks at 0.25. Derivatives consistently above 1 cause exploding gradients instead, and weights lurch wildly.
+
+Several inventions tamed this. ReLU's derivative of 1 for positive inputs preserves signal. Careful initialisation, scaled by layer size, keeps activations sane from the start. Batch and layer normalisation standardise activations, stabilising training and allowing higher learning rates. Residual connections give gradients a shortcut bypassing layers entirely, making networks hundreds of layers deep trainable. None changed the learning rule; they changed the terrain so gradient descent could traverse it.
+
+## Why scale changed everything, and the limits
+
+The core algorithm is decades old; backpropagation was popularised in the 1980s. What changed was scale. Graphics processors made matrix multiplication vastly cheaper. Large datasets gave networks enough examples to learn rich representations. Bigger models on more data with more compute follow predictable scaling laws, with loss falling smoothly as resources grow.
+
+Scale explains the strangeness too. A language model trained to predict the next word acquires grammar and facts as by-products of prediction; it is all weights, with no separate knowledge module. That does not make it reliable: it confidently produces falsehoods where data leaves gaps, because the objective rewards plausible continuation, not truth.
+
+Networks also learn their data's biases, can fail abruptly on unfamiliar inputs, and are hard to explain. Gradient descent optimises the loss you wrote: a recommender optimised for engagement learns to provoke.
+
+One uniform rule — predict, measure error, propagate blame backward, nudge every weight — scales from a toy learning XOR to systems that translate languages. The network learns like an optimiser, relentlessly and at enormous scale, and that is enough to change the world.
+
+## Common mistakes
+
+- **Treating the network as a brain.** The neuron metaphor is loose inspiration; backpropagation is not how brains learn.
+- **Ignoring the learning rate.** A poor rate makes a sound architecture look broken. Tune it before redesigning the model.
+- **Judging by training accuracy.** Memorisation inflates training scores. Validation and test performance are the honest measures.
+- **Skipping input normalisation.** Features on wildly different scales make the landscape lopsided and slow training.
+- **Expecting loss to reach zero.** Label noise and genuine ambiguity set a floor. Chasing zero usually means overfitting.
+- **Confusing more layers with better results.** Depth helps only when gradients flow and data supports the capacity.
+- **Forgetting the objective is the behaviour.** If the loss rewards the wrong thing, gradient descent faithfully delivers the wrong thing.
+
+## Frequently asked questions
+
+### Do neural networks learn rules or memorise examples?
+
+Both, in proportions set by data, capacity, and regularisation. A well-trained network extracts regularities that transfer to new examples, which is why it generalises, but it can also memorise idiosyncrasies when over-parameterised and trained too long. Validation performance shows which tendency is winning.
+
+### Why does training need so much data?
+
+Each weight is adjusted by tiny, noisy signals. With few examples, the network fits accidents of the sample. With many diverse examples, only consistently recurring patterns survive the averaging — and those are the patterns that generalise.
+
+### What is the difference between gradient descent and backpropagation?
+
+Backpropagation computes the gradient, each weight's influence on the loss, using the chain rule. Gradient descent uses that gradient to update the weights. One is measurement, the other movement.
+
+### Can a network learn without labelled data?
+
+Yes. Self-supervised methods create targets from the data itself, such as predicting a masked or next word. The machinery is unchanged; only the source of the target differs.
+
+### Why do models give confident wrong answers?
+
+Softmax probabilities reflect relative scores, not calibrated certainty. On unfamiliar inputs the network still produces a sharply peaked distribution. Confidence is a property of the output layer, not a guarantee of correctness.
+
+<KeyPoints>
+- A neuron computes a weighted sum plus bias, then applies a non-linear activation; without non-linearity, deep networks collapse into one linear function.
+- Training repeats four steps: forward pass, loss, backpropagation via the chain rule, and gradient descent updates to every weight.
+- The learning rate controls step size and is the most sensitive hyperparameter; schedules and adaptive optimisers such as Adam help.
+- Mini-batches and epochs organise training, and stochastic gradient noise can improve generalisation.
+- Overfitting is fought with more data, regularisation, dropout, augmentation, and early stopping, judged on validation data.
+- ReLU, careful initialisation, normalisation, and residual connections solved vanishing and exploding gradients.
+- Scale in data, parameters, and compute turned a decades-old algorithm into modern AI, but systems still optimise correlations and the loss they were given.
+</KeyPoints>

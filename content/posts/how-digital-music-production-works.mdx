@@ -1,0 +1,147 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+A modern song is rarely recorded in one take by a band standing in a room. More often it is assembled, layer by layer, on a screen: a drum pattern here, a piano part played on a silent keyboard there, a vocal take flown in from another day, and a wash of reverb that exists nowhere in the physical world. The software where all of this happens is a digital audio workstation, or DAW, and understanding how it works explains a great deal about how music sounds today — why choruses hit so hard, why a bedroom recording can rival a studio, and why two producers given the same song idea can produce results that feel completely different.
+
+This article follows a track from empty project to finished file: timeline and tracks, MIDI versus audio, synthesis and sampling, effects, automation, mixing, mastering, and export.
+
+![Music producer studio desk with a DAW timeline of coloured tracks and waveforms on a large monitor, a MIDI keyboard, studio speakers and headphones](/images/how-digital-music-production-works.jpg)
+
+## The DAW timeline: music as layers in time
+
+A DAW presents music in two dimensions. Horizontally, time runs left to right, divided into bars and beats by the project's tempo and time signature. Vertically, the project is divided into tracks, each one a separate lane for a separate part: kick drum, bass, lead vocal, backing harmonies, a synth pad. Press play and a playhead sweeps across the timeline, triggering whatever sits under it on every track at once.
+
+That simple grid is the core idea, and it is powerful because every element stays independent. The vocal can be re-recorded without touching the drums. The chorus can be copied to the end of the song. A part can be muted to hear what the arrangement sounds like without it, or soloed to work on it alone. Clips — the blocks on the timeline — can be cut, moved, stretched, and faded with a precision tape never allowed.
+
+## MIDI is instructions, audio is sound
+
+The most important distinction in production is between MIDI and audio. Audio is the sound itself: a recording of a voice, a guitar, a drum. Once recorded, you can cut it, process it, and pitch-shift it within limits, but the performance is fixed inside the waveform.
+
+MIDI, by contrast, contains no sound at all. It is a list of instructions: play note C4 now, this hard; release it half a second later; bend the pitch slightly; turn this control knob. A MIDI keyboard sends these messages, the DAW records them as notes on a piano-roll grid, and a software instrument turns them into sound. Because the instructions are separate from the sound, everything remains editable. A wrong note can be dragged to the right pitch. Timing can be tightened, or deliberately loosened so it feels human rather than mechanical. The same performance can be replayed through a piano, a string ensemble, or a synthesiser that sounds like nothing on Earth.
+
+| | MIDI | Audio |
+| --- | --- | --- |
+| What is stored | Note and control instructions | The sound waveform itself |
+| File size | Tiny, often kilobytes | Megabytes per minute |
+| Editing | Change pitch, timing, instrument freely | Cut, fade, stretch, process |
+| Sound source | A software or hardware instrument | The original recording |
+| Typical use | Drums, keys, bass, orchestral parts | Vocals, guitar, live instruments |
+| Main limitation | Only as expressive as the instrument | Performance is fixed once recorded |
+
+In practice most productions blend both. Drums and bass are frequently programmed with MIDI for control and punch, while vocals and acoustic instruments are recorded as audio for their human detail. The boundary blurs further: an audio recording can be analysed and converted to MIDI, and a MIDI part can be rendered — bounced — to audio when the producer wants to commit to a sound.
+
+## Synthesis: building a sound from a waveform
+
+A synthesiser generates sound from scratch, and the oldest and most common approach is subtractive synthesis. Start with an oscillator producing a harmonically rich waveform, such as a sawtooth wave, which contains a fundamental pitch plus a stack of overtones. Pass it through a filter that removes some of those overtones, typically a low-pass filter that darkens the sound as its cutoff frequency falls. Shape the loudness over time with an envelope: how fast the note attacks, how it decays, the level it sustains at, and how it releases when the key lifts. That oscillator–filter–envelope recipe, popularised by analogue instruments in the 1970s, still describes a huge share of electronic music.
+
+Other methods start from different raw material. FM synthesis, famous from 1980s digital keyboards, uses one oscillator to modulate the frequency of another at audio rates, producing bright, metallic, bell-like tones that subtractive methods struggle to reach. Wavetable synthesis stores short single-cycle waveforms in a table and scans through them, so a note can morph gradually from a hollow tone to a gritty one. Additive synthesis builds a sound by summing many individual sine waves, one per harmonic, which is precise but hard to control by hand. Physical modelling goes further still, simulating the physics of a vibrating string or a column of air in a tube.
+
+## Sampling: playing recordings as an instrument
+
+Sampling takes the opposite approach: record a real sound once, then replay it at different pitches and times. A sampler maps recordings across a keyboard so that pressing a lower key plays the recording slower and deeper, and a higher key plays it faster and brighter. Drum machines are essentially specialised samplers, triggering one-shot recordings of kicks, snares, and hats in patterns.
+
+Sampled instruments — pianos, strings, choirs — aim for realism, and realism is mostly about capturing variation. A single recording per note sounds mechanical when repeated, so libraries record each note at several velocities and include round-robin alternatives: multiple takes of the same note, cycled so that repeated hits never sound identical. Legato transitions, bow noise, and pedal sounds are recorded separately and stitched in by the instrument. The largest orchestral libraries run to hundreds of gigabytes, which is why they stream samples from fast storage rather than holding everything in memory.
+
+Sampling also underpins hip-hop and much electronic music, where a fragment of an existing recording is chopped and rearranged into something new. Time-stretching lets a sample match a new tempo without changing its pitch.
+
+<Callout title="Why programmed drums can feel stiff">
+A drum pattern placed exactly on the grid, with every hit at the same velocity, sounds robotic because human drummers vary both timing and force constantly. Producers counter this with groove templates taken from real performances, small random timing offsets, and velocity variation that accents the beats a drummer would naturally lean on. The goal is not sloppiness; it is controlled imperfection.
+</Callout>
+
+## Effects: shaping tone, dynamics, and space
+
+Once parts exist, effects shape them. Effects are usually plug-ins inserted on a track, processing its signal in sequence, and order matters: equalising before compression gives a different result from compressing before equalising.
+
+Equalisation, or EQ, adjusts the level of chosen frequency ranges. A high-pass filter removes rumble below a vocal; a gentle boost in the presence range helps it cut through; a narrow cut can tame a harsh resonance. Producers often cut rather than boost, carving space so that each instrument occupies its own region instead of fighting over the same frequencies.
+
+Compression reduces dynamic range: when the signal rises above a threshold, the compressor turns it down by a chosen ratio, then the overall level can be raised. Used gently, it glues a vocal together so quiet words are not lost; used aggressively on drums, it adds punch and density. Limiting is compression taken to its extreme, a ceiling the signal may not cross. Related tools include gates, which silence a track between hits, and de-essers, which tame sibilant "s" sounds.
+
+Reverb and delay create space. Delay repeats the signal after a set time, often synchronised to the tempo, and feedback controls how many repeats trail away. Reverb simulates the dense reflections of a room or hall, either by convolving the signal with a recorded impulse response of a real space or by generating the reflections algorithmically. A dry vocal sounds close and intimate; the same vocal with a long reverb sounds distant and grand. Because these effects are usually shared, producers route several tracks to a common reverb on a send, so the whole band seems to stand in one room and processor load stays manageable.
+
+## Automation: mixing as a performance
+
+A static mix, where every fader sits still, rarely holds attention for a whole song. Automation records changes over time: the vocal rides up slightly in the chorus, a filter opens during the build, a delay throws an echo on the last word of a line, the whole track dips for a breath before the drop. In the DAW these moves are drawn as curves on the timeline or recorded by moving controls while the song plays, and they replay identically every time.
+
+```python
+# A tiny model of two ideas from this article:
+# an amplitude envelope and a one-pole low-pass filter.
+
+def envelope(n, attack=0.01, decay=0.2, sustain=0.6, rate=48000):
+    """Return n envelope values: fast attack, decay to sustain."""
+    a, d = int(attack * rate), int(decay * rate)
+    out = []
+    for i in range(n):
+        if i < a:
+            out.append(i / a)                      # rising attack
+        elif i < a + d:
+            t = (i - a) / d
+            out.append(1.0 - (1.0 - sustain) * t)  # falling decay
+        else:
+            out.append(sustain)                    # held level
+    return out
+
+def lowpass(samples, alpha=0.2):
+    """Smooth a signal; smaller alpha means a darker sound."""
+    y, result = 0.0, []
+    for x in samples:
+        y += alpha * (x - y)
+        result.append(y)
+    return result
+```
+
+## Mixing: balance, space, and clarity
+
+Mixing is the stage where all the tracks become one coherent record. Its raw materials are level, stereo position, tone, and depth. Gain staging comes first: setting each track's level so nothing clips and effects receive a healthy signal, leaving headroom on the master bus. Then balance — the relative loudness of parts — does most of the work. A mix where the vocal, bass, and kick sit at the right levels relative to everything else already sounds close to finished.
+
+Panning places sounds between the left and right speakers. The kick, bass, and lead vocal usually stay central, where they have the most power and stability, while guitars, keys, and backing vocals spread outward. Width is a resource: if everything is wide, nothing stands out, and the mix can collapse oddly on a mono phone speaker, which is why engineers check mono compatibility.
+
+Depth is the third dimension, built from level, EQ, and reverb: louder, brighter, drier sounds feel near; quieter, darker, wetter sounds recede. Reference tracks — professionally mixed songs in a similar style — keep the engineer honest in untreated rooms.
+
+## Mastering and loudness
+
+Mastering is the final polish applied to the finished stereo mix, and its job is translation: making the record sound right everywhere. A mastering engineer adjusts overall tonal balance, controls peaks with limiting, and sets the loudness, measured in LUFS, to suit the destination. Streaming services normalise playback loudness to a target, so crushing a master for maximum volume no longer wins anything; it only sacrifices dynamics, and the platform turns it down anyway. Leaving a small true-peak ceiling, around −1 dBTP, prevents distortion when the file is later encoded to a lossy format.
+
+## Exporting: from project to file
+
+The final step renders the project to a file. The DAW plays through the arrangement internally, faster than real time, summing every track with its effects and automation into a stereo master. Producers keep a lossless master, typically WAV at 24 bits, and derive everything else from it: a 16-bit version where required, and lossy copies for streaming or download. Exporting directly from the project to each format avoids generations of re-encoding, each of which would discard a little more detail.
+
+## Common mistakes
+
+- **Recording too hot.** Peaks that clip cannot be repaired. Record with headroom and turn things up later.
+- **Arranging and mixing at the same time.** Endless tweaking of a kick drum before the song exists wastes hours. Get the parts right, then mix.
+- **Soloing everything.** A sound that is glorious alone may bury the vocal. Judge parts in context, in the full mix.
+- **Too much reverb.** Space is seductive, but excess washes out clarity and pushes everything backwards.
+- **Ignoring gain staging.** Plug-ins driven far too hard or barely at all behave unpredictably; healthy levels keep choices intentional.
+- **Chasing loudness in mastering.** Streaming normalisation removes the advantage and keeps the damage. Master for tone and dynamics.
+- **No backups or stems.** A lost project with no exported stems can mean a song is gone for good.
+
+## Frequently asked questions
+
+### Do I need an expensive studio to produce music?
+
+No. A computer, a DAW, headphones, and a MIDI keyboard cover most production, and many chart records began in bedrooms. A decent audio interface and microphone matter once you record vocals or instruments. Room treatment helps mixing decisions more than exotic gear, and reference tracks compensate for an imperfect room.
+
+### What is the difference between a producer, a mixer, and a mastering engineer?
+
+The producer shapes the song itself: arrangement, sounds, and performance. The mixer balances the recorded tracks into a stereo mix. The mastering engineer polishes that mix for release and ensures it translates across systems. One person may do all three, but the roles are distinct, and fresh ears at each stage help.
+
+### Why does my mix sound good in the DAW but quiet or dull after export?
+
+Usually loudness normalisation or an export setting. Check that you exported the master bus, not a single track, that no limiter was bypassed, and compare loudness in LUFS rather than peak level. Lossy encoding at low bitrates can also dull cymbals and transients.
+
+### Should drums be MIDI or audio?
+
+Either works. MIDI offers total control over pattern, timing, and sound choice, which suits electronic and pop production. Recorded drums bring human feel and room character. Many productions layer both, reinforcing a live kit with sampled hits or programming patterns from recordings of real drummers.
+
+### How many tracks does a typical song have?
+
+Anywhere from a dozen to well over a hundred. A simple acoustic song may need ten; a pop production with stacked backing vocals, layered synthesisers, and detailed effects can pass two hundred. Track count says little about quality — what matters is that each part earns its place.
+
+<KeyPoints>
+- A DAW organises music as tracks on a timeline; every part stays independent, editable, and processed in real time.
+- MIDI stores performance instructions with no sound of its own, while audio stores the waveform; most productions blend both.
+- Synthesis builds sounds from waveforms — subtractive, FM, wavetable, and modelling — while sampling replays recordings as an instrument.
+- EQ shapes tone, compression controls dynamics, and reverb and delay create space; automation turns the mix into a performance over time.
+- Mixing balances level, stereo position, and depth with clean gain staging; mastering ensures loudness and translation across systems.
+- Export a lossless master first, derive lossy copies from it, and archive stems and the project so the song can be revisited.
+</KeyPoints>
