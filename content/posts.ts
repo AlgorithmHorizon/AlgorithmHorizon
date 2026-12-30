@@ -34,6 +34,58 @@ export type Post = {
 // light metadata list even as the catalogue grows toward 1,000 articles.
 export const posts: Post[] = [
   {
+    slug: 'how-unicode-and-text-encoding-work', title: 'How Unicode and Text Encoding Work: Code Points, UTF-8, Emoji and Why Text Turns Into Gibberish',
+    description: 'ASCII, code pages, Unicode code points, UTF-8, grapheme clusters, normalisation and emoji sequences: how text becomes bytes and why it sometimes breaks.',
+    category: 'Computer Science', date: '2026-12-30', tags: ['Unicode', 'UTF-8', 'Text Encoding', 'Emoji', 'Programming'],
+    readTime: 13, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/how-unicode-and-text-encoding-work.jpg', popular: 93,
+    tools: [
+      { name: 'Ascii85 and Base32 Converter', url: 'https://meridianparagon.com/ascii85-base32-converter', blurb: 'Convert data between Ascii85 and Base32 encodings.' },
+      { name: 'Bijoy to Unicode Converter', url: 'https://meridianparagon.com/bijoy-to-unicode-converter', blurb: 'Convert legacy Bijoy Bangla text into Unicode.' },
+      { name: 'Bangla Font Preview', url: 'https://meridianparagon.com/bangla-font-preview', blurb: 'Preview Bangla text in different fonts.' },
+      { name: 'Bangla Numeral Converter', url: 'https://meridianparagon.com/bangla-numeral-converter', blurb: 'Convert between Bangla and English numerals.' },
+      { name: 'Bangla Phonetic Typing', url: 'https://meridianparagon.com/bangla-phonetic-typing', blurb: 'Type Bangla phonetically with an English keyboard.' },
+    ],
+  },
+  {
+    slug: 'how-gps-and-satellite-navigation-work', title: 'How GPS and Satellite Navigation Work: Atomic Clocks, Trilateration and Why Your Phone Knows Where It Is',
+    description: 'Satellite constellations, timing signals, trilateration, relativity corrections and assisted GPS: how a phone fixes its position from orbit.',
+    category: 'Systems & Networks', date: '2026-12-30', tags: ['GPS', 'Satellite Navigation', 'GNSS', 'Atomic Clocks', 'Location'],
+    readTime: 13, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/how-gps-and-satellite-navigation-work.jpg', popular: 95,
+    tools: [
+      { name: 'Angle Converter', url: 'https://meridianparagon.com/angle-converter', blurb: 'Convert between degrees, radians and other angle units.' },
+      { name: 'Land Area Calculator', url: 'https://meridianparagon.com/land-area-calculator', blurb: 'Calculate land area in common units.' },
+      { name: 'Fuel Cost Calculator', url: 'https://meridianparagon.com/fuel-cost-calculator', blurb: 'Estimate the fuel cost of a journey.' },
+      { name: 'Time Calculator', url: 'https://meridianparagon.com/time-calculator', blurb: 'Add and subtract durations and clock times.' },
+      { name: 'Week Number Calculator', url: 'https://meridianparagon.com/week-number-calculator', blurb: 'Find the week number for any date.' },
+    ],
+  },
+  {
+    slug: 'how-neural-networks-learn', title: 'How Neural Networks Learn: Weights, Backpropagation and Gradient Descent Without the Hype',
+    description: 'Weights, activations, loss functions, gradient descent and backpropagation: the actual mechanism by which neural networks improve with data.',
+    category: 'Artificial Intelligence', date: '2026-12-30', tags: ['Neural Networks', 'Machine Learning', 'Backpropagation', 'Gradient Descent', 'Deep Learning'],
+    readTime: 13, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/how-neural-networks-learn.jpg', popular: 96,
+    tools: [
+      { name: 'Fraction Calculator', url: 'https://meridianparagon.com/fraction-calculator', blurb: 'Add, subtract, multiply and simplify fractions.' },
+      { name: 'Half-Life Calculator', url: 'https://meridianparagon.com/half-life-calculator', blurb: 'Work out exponential decay over time.' },
+      { name: 'GPA Calculator', url: 'https://meridianparagon.com/gpa-calculator', blurb: 'Calculate grade point average from your grades.' },
+      { name: 'Marks Percentage Calculator', url: 'https://meridianparagon.com/marks-percentage-calculator', blurb: 'Turn exam marks into a percentage.' },
+      { name: 'Percentage Increase and Decrease Calculator', url: 'https://meridianparagon.com/percentage-increase-decrease-calculator', blurb: 'Measure percentage change between two values.' },
+    ],
+  },
+  {
+    slug: 'how-digital-music-production-works', title: 'How Digital Music Production Works: DAWs, MIDI, Synthesis and Mixing Explained',
+    description: 'DAW timelines, MIDI, synthesis, sampling, effects, mixing and mastering: how modern music is built inside a computer.',
+    category: 'Computer Science', date: '2026-12-30', tags: ['Music Production', 'DAW', 'MIDI', 'Synthesis', 'Mixing'],
+    readTime: 13, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/how-digital-music-production-works.jpg', popular: 91,
+    tools: [
+      { name: 'Bass Booster', url: 'https://meridianparagon.com/bass-booster', blurb: 'Boost the low end of an audio file.' },
+      { name: 'BPM Detector', url: 'https://meridianparagon.com/bpm-detector', blurb: 'Detect the tempo of a track in beats per minute.' },
+      { name: 'Pitch Changer', url: 'https://meridianparagon.com/pitch-changer', blurb: 'Shift the pitch of audio up or down.' },
+      { name: 'Voice Changer', url: 'https://meridianparagon.com/voice-changer', blurb: 'Apply voice effects to a recording.' },
+      { name: 'Voice Recorder', url: 'https://meridianparagon.com/voice-recorder', blurb: 'Record voice directly in the browser.' },
+    ],
+  },
+  {
     slug: 'how-video-streaming-works', title: 'How Video Streaming Works: Codecs, Adaptive Bitrate and the CDN Behind Every Play Button',
     description: 'Codecs, transcoding ladders, HLS and DASH segments, adaptive bitrate and CDN edge caches: what happens between pressing play and seeing the picture.',
     category: 'Systems & Networks', date: '2026-12-29', tags: ['Video Streaming', 'Codecs', 'CDN', 'Adaptive Bitrate', 'HLS'],
