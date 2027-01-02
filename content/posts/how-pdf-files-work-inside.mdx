@@ -1,0 +1,134 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+A PDF opened on a phone in one country, printed in another, and archived for twenty years is supposed to look the same in all three places. That promise is the point of the format, and it is harder than it sounds: the creating computer may be gone, its fonts may not exist on your machine, and the reader may have been written decades later. Yet line breaks stay put and a logo lands in exactly the right corner.
+
+PDF achieves this by describing a finished page rather than a document you edit. A word processor file stores paragraphs, styles, and intentions, and each application lays them out again, which is why documents reflow between machines. A PDF stores the result of layout: this glyph, at this position, in this size, with this colour, on a page of fixed dimensions. Everything needed to reproduce that result, including the fonts themselves, can travel inside the file. Understanding how means looking at its objects, cross-references, and streams, and where the promise can still break.
+
+![Layered PDF page structure with objects, fonts and a cross-reference table](/images/how-pdf-files-work-inside.jpg)
+
+## From PostScript to a portable page
+
+PDF was announced by Adobe in 1993. Its predecessor, PostScript, was a full programming language for printers: a document was a program that drew a page when executed. That was powerful but slow and awkward on screen. PDF kept the PostScript imaging model, with paths, fills, clipping regions, and coordinate transforms, and removed the general-purpose programming. What remains is a structured description of pages that a viewer can render in any order, jumping to page 400 without reading the first 399.
+
+## Objects: the building blocks
+
+A PDF file is a collection of objects. There are only a handful of basic types: booleans, numbers, strings, names (written with a leading slash, such as `/Type`), arrays, dictionaries, streams, and the null object. A dictionary is a set of key and value pairs, much like a JSON object, and it is how almost everything is described. A page, a font, an image, and a link annotation are all dictionaries with different keys.
+
+Objects can be direct, written inline where they are used, or indirect, given a number and a generation number and stored separately in the file body. An indirect object looks like this in a simplified file:
+
+```text
+12 0 obj
+<< /Type /Page
+   /Parent 3 0 R
+   /MediaBox [0 0 595 842]
+   /Contents 13 0 R
+   /Resources << /Font << /F1 14 0 R >> >>
+>>
+endobj
+```
+
+Here `12 0 obj` starts object 12, generation 0. The `<< >>` brackets delimit a dictionary. `/MediaBox` gives the page size in points, where one point is 1/72 of an inch, so 595 by 842 points is A4. The notation `13 0 R` is an indirect reference, meaning "whatever object 13 contains". References are what turn a list of objects into a graph: the page points to its content stream, its parent in the page tree, and its fonts, and those objects point onward to theirs.
+
+Streams are the second half of the design: a dictionary followed by raw bytes between `stream` and `endstream`. Content streams hold drawing instructions, image streams hold pixels, and font streams hold embedded font programs. Most streams are compressed with FlateDecode, the DEFLATE algorithm also used in ZIP files, which is why a PDF in a text editor shows a little readable structure and much binary noise.
+
+<Callout title="A PDF is a graph, not a sequence">
+Unlike a text file, a PDF is not meant to be read from top to bottom. It is a graph of numbered objects connected by references, plus an index that says where each object lives. Viewers follow references from a starting point, which is why pages can appear in any order and why damaged files can sometimes be repaired by scanning for objects.
+</Callout>
+
+## The cross-reference table and trailer
+
+If objects can live anywhere in the file, a reader needs a map. That map is the cross-reference table, usually shortened to xref. Near the end of the file, the xref table lists the byte offset of every indirect object, so a viewer can jump straight to object 14 without scanning the file. After the table comes the trailer, a dictionary that points to the document catalogue (`/Root`), gives the number of objects (`/Size`), and may point to document information and encryption dictionaries. The very last lines of the file contain `startxref`, the byte offset where the xref table begins, and the marker `%%EOF`.
+
+Reading a PDF therefore starts at the end: find `startxref`, read the trailer, follow `/Root` to the catalogue, and from there reach the page tree and metadata. Newer files store cross-references in a compressed stream instead of a plain table, and object streams pack many small objects together. The idea is unchanged; only the packaging is tighter.
+
+This structure also enables incremental updates. When you annotate or sign a PDF, software appends new versions of changed objects, a new xref section, and a new trailer pointing back to the previous one, rather than rewriting the file. Original bytes stay untouched, which matters for digital signatures, but it also means supposedly deleted objects can survive in earlier revisions.
+
+## The page tree and content streams
+
+The catalogue points to a page tree, a balanced tree whose leaves are page dictionaries. Pages inherit attributes such as media box and resources from ancestors, so shared settings are stored once. A viewer needing page 200 walks the tree counting leaves and renders only that page, which is why large manuals open instantly.
+
+What actually draws the page is its content stream, a sequence of operators with operands in postfix order. A fragment might look like this once decompressed:
+
+```text
+BT
+/F1 24 Tf
+72 720 Td
+(Hello, world) Tj
+ET
+```
+
+`BT` begins a text object. `/F1 24 Tf` selects font resource F1 at 24 points. `Td` moves the text position. `(Hello, world) Tj` shows the string. `ET` ends the text object. Other operators draw paths (`m`, `l`, `c` for move, line, and curve), set colours (`rg` for RGB fill, `k` for CMYK), paint images (`Do`), and save and restore the graphics state (`q` and `Q`), which includes the current transformation matrix. That matrix is how rotation, scaling, and placement of whole groups of content are expressed, and it is why a page can contain a form XObject, a reusable chunk of content, stamped many times at different positions, like a watermark or a repeated header.
+
+## Fonts: embedding, subsetting, and mapping back to text
+
+Fonts are where portability is won or lost. If a PDF merely named a font, a machine without it would substitute something else and the layout would shift. So the font program itself can be embedded in a stream, and viewers render glyphs from that copy. The fourteen standard fonts, such as Helvetica and Times, were historically exempt because viewers supplied them, but modern producers usually embed everything.
+
+Embedding a whole font wastes space, so producers subset fonts, including only glyphs actually used; subset names carry a six-letter tag such as `ABCDEF+Calibri`. The cost is that editing may need characters never included, and internal character codes may be remapped arbitrarily.
+
+That remapping leads to a subtle point. A content stream shows character codes; an encoding turns codes into glyphs, the shapes you see. Separately, an optional ToUnicode CMap maps codes back to Unicode for copy and paste, search, and screen readers. When it is missing or wrong, the page looks perfect while copied text is nonsense. Ligatures such as the single glyph for "fi" must map back to two characters, and a good ToUnicode table says so.
+
+| Layer | Question it answers | Stored where |
+|---|---|---|
+| Character code | Which slot in the font? | Content stream string |
+| Encoding | Which glyph does this code draw? | Font dictionary |
+| Glyph | What shape is painted? | Embedded font program |
+| ToUnicode CMap | Which Unicode text does this mean? | Separate stream in the font |
+
+## Images, compression, and colour
+
+Images are streams whose dictionary describes width, height, bits per component, colour space, and filter. Photographs usually use DCTDecode, which is JPEG compression; diagrams suit FlateDecode. Soft masks give smooth transparency for shadows and cut-outs. Because images are referenced objects, one used on ten pages is stored once. Colour spaces range from DeviceRGB and DeviceCMYK to ICC-based spaces carrying a profile, and print workflows add spot colours and output intents, which is why PDF dominates professional printing.
+
+## Annotations, forms, layers, and structure
+
+Not everything on a page is in the content stream. Annotations are separate dictionaries attached to a page: links, comments, highlights, and form fields, each with a rectangle and an appearance stream. Keeping them separate allows commenting without touching the underlying page.
+
+Interactive forms (AcroForms) define fields with names, values, and appearances. Optional content groups, or layers, let content be shown or hidden by context. Tagged PDF adds a structure tree recording headings, paragraphs, and reading order, plus alternative text for images. Tags are optional in ordinary PDF, which is why accessibility varies, but they are central to PDF/UA. For archiving, PDF/A restricts the format to a self-contained subset: embedded fonts, no encryption, no external dependencies. PDF/X does a similar job for print.
+
+## Security: permissions are not the same as encryption
+
+PDF security has two ideas that are often confused. Encryption scrambles strings and streams with a password-derived key, in modern files using AES-256; without the password the content genuinely cannot be read. Permissions are merely flags saying whether printing, copying, or editing should be allowed. Compliant viewers honour them, but once a file is decrypted, software that ignores the flags can copy from a "no copying" document. The user password opens the file; the owner password controls permissions. Digital signatures are separate again, using public-key cryptography over a byte range to detect tampering.
+
+## Why text extraction and conversion are hard
+
+Converting PDF back to editable text is therefore guesswork. The file records positioned glyphs, not words or sentences. An extractor infers spaces from gaps, lines from vertical positions, columns from horizontal clusters, and reading order from heuristics. Hyphenation, justified text, borderless tables, and multi-column pages defeat simple rules. Scanned PDFs hold only an image, so optical character recognition must run first. Tagged PDFs with correct ToUnicode maps extract far better. Rendering is the operation the format was built for: parse the trailer, walk to the page, decompress its content stream, execute the operators, rasterise glyphs from embedded fonts, decode images, and draw annotations on top, page by independent page.
+
+## Common mistakes
+
+- **Treating PDF as an editable source format.** It is a final-form format. Keep the original document or design file; editing a PDF, especially one with subset fonts, is repair work, not authoring.
+- **Assuming permissions protect content.** Copy and print restrictions are flags that compliant viewers honour. If the content must stay secret, encrypt it and control the password, or do not distribute it.
+- **Trusting that deleted content is gone.** Incremental updates append rather than erase. Redaction must remove the underlying objects and text, not draw a black box over them, which leaves the words selectable underneath.
+- **Judging text quality by appearance.** A page can render beautifully and still copy as gibberish if ToUnicode maps are missing. Check extraction, not just the picture, when the text matters.
+- **Forgetting fonts when creating files.** Unembedded or partially embedded fonts cause substitution, shifted layout, and print failures. Embed and subset deliberately, and verify with a preflight check.
+
+## Frequently asked questions
+
+### Why does a PDF look identical on different computers?
+
+Because the page description is absolute and self-contained. Glyph positions, sizes, and colours are fixed numbers, images are embedded, and fonts are usually embedded too, so the viewer does not need local resources or its own layout engine. Small rendering differences remain, such as antialiasing, but the layout does not move.
+
+### What is the difference between PDF and PostScript?
+
+PostScript is a programming language that a printer executes to draw a page. PDF borrows its imaging model but stores a structured, random-access description instead of a program. That makes PDF safer to open, faster to navigate, and able to show pages in any order.
+
+### Why can I not copy text from some PDFs?
+
+Either the page is a scanned image with no text layer, the font lacks a correct ToUnicode map so codes do not translate back to characters, or copying is restricted by permission flags. The first two are production problems; the third is a setting in the file.
+
+### What does linearised, or fast web view, mean?
+
+The objects are rearranged so that everything needed for the first page appears early in the file, with a hint table describing where the rest lives. A viewer can display page one while the remainder downloads, instead of waiting for the whole file.
+
+### Is PDF/A different from ordinary PDF?
+
+PDF/A is a restricted profile of PDF for archiving. It requires embedded fonts, forbids encryption and external references, and mandates certain metadata, so the document stays self-contained and renderable far into the future. Ordinary PDF allows all the features PDF/A bans.
+
+<KeyPoints>
+- PDF describes finished pages with absolute positions, which is why layout stays identical across machines, and why it resists editing and reflow.
+- A file is a graph of numbered objects, dictionaries, and compressed streams, indexed by a cross-reference table and trailer that readers consult from the end of the file.
+- Incremental updates append new object versions instead of rewriting, preserving earlier revisions for signatures but also preserving supposedly deleted content.
+- Content streams are postfix drawing operators for text, paths, colour, and images; they record glyphs at coordinates, not paragraphs or reading order.
+- Embedded and subset fonts make pages portable, while ToUnicode maps determine whether text can be searched, copied, and read aloud correctly.
+- Annotations, forms, layers, and tags sit alongside page content, and profiles such as PDF/A and PDF/UA restrict or extend the format for archiving and accessibility.
+- Encryption genuinely protects content, but permission flags only advise compliant viewers; redaction and secrecy need stronger measures than settings.
+</KeyPoints>

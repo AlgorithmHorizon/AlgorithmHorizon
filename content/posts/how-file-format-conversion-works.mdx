@@ -1,0 +1,126 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+You open a document, choose "Save as PDF", and a few seconds later the file appears. It looks almost identical. The heading sits where it should, the table has kept its borders, and the page numbers are right. Then you notice a caption has drifted onto the next page, a symbol has turned into a box, and a footnote has vanished. Nothing crashed, yet something clearly went wrong.
+
+File format conversion looks like a simple translation job, and in a sense it is. But it is translation between data models that were designed for different jobs, by different teams, with different assumptions about what a document, a spreadsheet, or an image actually is. Once you understand what happens inside a converter, the occasional broken layout stops looking mysterious. It becomes the predictable result of information that had nowhere to go.
+
+![Documents transforming through a parser into PDF, spreadsheet and web formats](/images/how-file-format-conversion-works.jpg)
+
+## A file format is a data model, not just a container
+
+It is tempting to think of a format as a box that holds content. A better mental model is that each format is a set of opinions about structure. A word processing format such as DOCX models a flowing document: paragraphs, runs of formatted text, styles, sections, headers, and fields that update when the document changes. It does not store where each line ends, because that depends on page size, margins, and the fonts available when the file is opened.
+
+PDF takes almost the opposite view. It describes a fixed page: draw this text at these coordinates, place this image here, use this font. That is why a PDF looks the same everywhere, and also why editing one feels like pushing furniture through a keyhole. The meaning of the content, which lines form a paragraph or which cells form a table, may not be recorded at all.
+
+HTML models a document as a tree of elements styled by rules, designed to reflow to any screen width. A spreadsheet format models a grid of cells, formulas, number formats, and calculation settings. An image format models pixels, or in the case of vector formats, shapes and paths. When you convert, you are not moving content from one box to another. You are re-expressing one model in the vocabulary of another, and some ideas simply do not translate.
+
+<Callout title="The core idea">
+Every conversion is a mapping between two data models. If the target format cannot represent something the source could, that information must be approximated, flattened, or dropped. Most conversion defects are exactly one of those three things happening quietly.
+</Callout>
+
+## Parsers, intermediate models, and serialisers
+
+Well-built converters rarely translate directly from format A to format B. Instead they work in three stages. First, a parser reads the source file and builds an internal representation in memory. Second, that representation may be transformed, cleaned, or enriched. Third, a serialiser, sometimes called a writer, emits the target format from the internal model.
+
+Pandoc, the widely used document converter, is a clean example. It parses Markdown, HTML, DOCX, and dozens of other formats into a common abstract syntax tree, or AST, then writes that tree out as LaTeX, HTML, EPUB, or many other targets. The AST is the meeting point. A simplified fragment looks like this:
+
+```json
+{
+  "t": "Header",
+  "c": [2, ["introduction", [], []], [{ "t": "Str", "c": "Introduction" }]]
+}
+```
+
+That node says: a level two heading, with an identifier, containing the text "Introduction". Notice what it does not say. There is no font, no colour, no spacing. The intermediate model deliberately keeps structure and meaning while discarding presentation, because presentation is what differs most between formats. When the writer produces HTML, the heading becomes an `h2` element. When it produces LaTeX, it becomes a section command. The styling is supplied by the target, not carried across.
+
+## Lossy and lossless conversion
+
+Some conversions are lossless in principle. Converting a PNG image to a BMP, or a WAV file to FLAC, can preserve every bit of the underlying data. The formats differ, but both can represent the same information, so a round trip returns you to exactly where you started.
+
+Most document conversion is lossy, and not because of sloppy engineering. Converting a spreadsheet to CSV keeps the values in one sheet and discards formulas, formatting, charts, merged cells, data validation, and every other sheet. CSV has no way to say "this cell is the sum of those cells", so the formula must be flattened to its current result. Converting a presentation to PDF keeps the appearance and discards animation, speaker notes, and editable structure. Converting PDF back to DOCX is harder still, because the converter must guess the structure that PDF never stored. It infers paragraphs from line spacing, tables from ruled lines and alignment, and headings from font size. Heuristics guess well most of the time, which is another way of saying they guess wrong some of the time.
+
+| Conversion | Usually preserved | Usually lost or flattened |
+| --- | --- | --- |
+| DOCX to PDF | Layout, fonts (embedded), images | Editability, fields, comments |
+| DOCX to HTML | Structure, headings, links, lists | Exact pagination, headers and footers |
+| Spreadsheet to CSV | Values from one sheet | Formulas, formatting, other sheets |
+| PDF to DOCX | Visible text and images | True structure, reading order, tables |
+| SVG to PNG | Appearance at one size | Scalability, editable shapes |
+| PNG to JPEG | Photographic content | Transparency, sharp edges, exact pixels |
+
+## Why layouts break: fonts and layout engines
+
+The most visible conversion failures are layout failures, and fonts are the usual suspect. Text layout depends on font metrics: how wide each character is, how lines break, how tall a line box must be. If the target system lacks the original font, a substitute with slightly different metrics is used. Every line then wraps a little differently. A paragraph that filled four lines fills five, a table cell grows taller, a heading pushes content onto the next page, and a carefully balanced document quietly rearranges itself.
+
+The layout engine matters just as much. Two programs can agree on the document model and still paginate differently because they implement hyphenation, justification, table breaking, or float placement with different rules and different bugs. This is why a document created in one office suite can shift when opened in another, even without any format change. Conversion adds a second engine to the chain, and differences compound.
+
+## Spreadsheets: formulas, values, and recalculation
+
+Spreadsheets expose a distinction that documents hide. A cell contains both a formula and a cached value, the result from the last calculation. A converter that only reads values produces a static snapshot. A converter that carries formulas across must also translate function names, argument separators, date systems, and error codes, and the target application must then recalculate. If the two applications disagree about a function, or about how iterative calculation or rounding should work, the numbers change after conversion, which is far more alarming than a shifted caption.
+
+## Images: raster, vector, and colour
+
+Image conversion splits into two families. Raster formats such as PNG and JPEG store a grid of pixels. Vector formats such as SVG store shapes, paths, and text that are rendered at whatever size is needed. Converting vector to raster, called rasterisation, is easy and one-way: you choose a resolution and bake the result. Converting raster to vector requires tracing, an approximation that works for logos and line art and poorly for photographs.
+
+## Metadata, encoding, and the invisible parts
+
+Files carry more than their visible content. Documents hold author names, revision history, tracked changes, comments, and custom properties. Images hold camera settings and sometimes location data. Audio holds tags. Conversion may preserve, drop, or accidentally expose this metadata. Publishing a PDF converted from a document with tracked changes and comments still inside is a well-known way to leak information that was never meant to leave the building, so serious pipelines strip or review metadata as a deliberate step.
+
+Character encoding is the quieter cousin. Modern formats are built on Unicode, usually UTF-8, but older files and many CSV exports use legacy encodings such as Windows-1252. A converter that guesses the encoding wrong produces mojibake, the familiar garbled text where accented characters turn into pairs of strange symbols. Smart quotes, dashes, and currency symbols are frequent casualties. When text looks corrupted after conversion but the layout is fine, encoding is the first thing to check.
+
+## Security: converters parse untrusted files
+
+A converter is a parser of complex formats, and parsers are attack surface. Office formats are ZIP archives of XML, so a malicious file can be a zip bomb that expands to gigabytes, or carry XML crafted for external entity attacks, known as XXE, where the parser is tricked into reading local files or making network requests. Macros in documents and spreadsheets can execute code if a converter renders or recalculates with macro support enabled. Image parsers have a long history of memory-safety bugs triggered by malformed files.
+
+## Testing fidelity instead of hoping for it
+
+Because conversion is lossy in format-specific ways, teams that depend on it test it. A sensible fidelity test suite uses a corpus of representative files: documents with tables, footnotes, equations, and unusual fonts; spreadsheets with formulas and charts; images with transparency and colour profiles. After conversion, automated checks compare page counts, extract text and diff it, verify that links and bookmarks survived, and render pages to images for visual comparison. Visual diffing catches the shifted caption that text extraction misses, while text diffing catches the dropped footnote that looks fine on the page.
+
+## Choosing the target format and building pipelines
+
+The right target format depends on what the file is for. PDF suits fixed distribution and print. HTML suits reading on any device and being found by search engines. DOCX and similar formats suit further editing. CSV suits moving tabular data between systems, as long as one flat table is truly all you need. Markdown suits content that will live in version control and be converted again later. Choosing a format that preserves structure, rather than one that only preserves appearance, keeps future options open. At scale this becomes a batch pipeline: identify files by content rather than extension, convert with timeouts and retries in a sandbox, log the converter version, and always keep the original so improved tools can be run again later. Dates need care too, since spreadsheet date systems use different epochs and a mishandled offset shifts every date by about four years.
+
+## Common mistakes
+
+**Assuming conversion is reversible.** PDF to DOCX to PDF does not return the original. Each step guesses or discards, and the losses accumulate.
+
+**Judging by the first page.** Converters often handle simple pages perfectly and fail on the one page with a wide table, an equation, or a rotated image. Check the hardest pages, not the first.
+
+**Ignoring fonts.** If the target machine lacks the fonts and the format cannot embed them, layout will shift. Embed where possible, or choose widely available fonts for documents that will travel.
+
+**Exporting values when you needed formulas, or the reverse.** Decide which one the recipient needs. A CSV of values is a snapshot that goes stale; a spreadsheet with formulas is a living model that can also break.
+
+**Forgetting metadata.** Comments, tracked changes, author details, and location data survive conversion more often than people expect. Strip them deliberately before publishing.
+
+**Trusting file extensions.** A file named report.pdf may not be a PDF. Pipelines should sniff the actual content type before choosing a parser.
+
+## Frequently asked questions
+
+### Why does my document look different after converting to PDF?
+
+Usually fonts or the layout engine. If the font is missing or not embedded, a substitute with different metrics reflows the text. Different pagination rules in the converting program can also move page breaks. Embedding fonts and checking the result on a machine without the original fonts installed will reveal most of these problems.
+
+### Is it better to convert directly or through an intermediate format?
+
+An intermediate format that preserves structure, such as Markdown or HTML for documents, makes later conversions easier and keeps content editable. The trade-off is that anything the intermediate format cannot express is lost at that step. For a one-off conversion where appearance matters most, going directly to the target usually preserves more.
+
+### Can a PDF be converted back into an editable document perfectly?
+
+Not perfectly, because PDF stores positioned text and graphics rather than paragraphs, headings, and tables. Converters reconstruct structure with heuristics, and modern tools do this well for simple documents. Complex layouts, multi-column pages, and tables often need manual cleanup afterwards.
+
+### Why did my spreadsheet numbers change after conversion?
+
+Either formulas were recalculated by a different engine with slightly different functions or settings, or values were exported instead of formulas and then edited, or dates shifted because of the epoch difference between spreadsheet date systems. Compare a few known cells before and after, and check whether the file contains formulas or only values.
+
+### Are online file converters safe to use?
+
+For non-sensitive files, generally yes. For confidential documents, remember that you are uploading the full contents to a third party, and that the converted file may retain metadata. A local tool, or a service with a clear data-handling policy that you have actually read, is the safer choice for anything private.
+
+<KeyPoints title="Key points">
+- A file format is a data model with opinions about structure, so conversion is translation between models, not moving content between boxes.
+- Most converters parse into an intermediate representation, then serialise to the target; anything the intermediate model cannot express is lost.
+- Layout breaks usually come from font substitution and differing layout engines, while spreadsheet surprises come from formulas, recalculation, and date systems.
+- Metadata and character encoding travel invisibly and cause both leaks and garbled text when handled carelessly.
+- Keep the original file, test conversion with representative hard cases, and choose target formats that preserve the structure you will need later.
+</KeyPoints>

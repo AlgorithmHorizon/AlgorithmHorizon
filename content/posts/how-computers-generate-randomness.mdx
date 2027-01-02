@@ -1,0 +1,159 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+Ask a computer to roll a die and something odd happens. The machine is built to be predictable: give it the same instructions and the same data, and it produces the same result every time, down to the last bit. Yet the same machine can shuffle a deck, create a password reset token nobody can guess, simulate a storm that has not happened, and deal a poker hand that feels genuinely uncertain. How does a deterministic box produce randomness, and why do programmers argue so much about whether it has done the job properly?
+
+There are really two jobs hiding under one word. Sometimes we want numbers that merely look random: evenly spread, without obvious patterns, and cheap to produce in huge quantities. Sometimes we want numbers an attacker cannot predict, even after watching earlier outputs. Those are not the same requirement, and confusing them has caused real security failures. A third ingredient, entropy gathered from the physical world, lets a computer break its own determinism when it needs to.
+
+![Dice, coin and spinning wheel above streams of random bits and entropy sources](/images/how-computers-generate-randomness.jpg)
+
+## Deterministic machines and pseudorandom numbers
+
+A pseudorandom number generator, or PRNG, starts from an initial value called a seed and produces a long sequence by repeatedly applying a fixed mathematical rule. The sequence is completely determined by the seed. Run it again with the same seed and you get the same numbers in the same order. Nothing inside the algorithm is left to chance.
+
+That is often a feature: if the sequence passes statistical tests, it behaves like random data while being fast and repeatable. Pseudorandom means random in appearance, not origin.
+
+The classic design is the linear congruential generator, or LCG. It keeps one integer state and updates it with a formula of the form state = (a times state + c) modulo m. LCGs powered early standard libraries because they are tiny and quick, but they have known weaknesses. Their low bits cycle with short periods, and values taken in groups fall on a limited set of parallel planes, a flaw George Marsaglia exposed in the late 1960s. Use consecutive outputs as coordinates and the structure can become visible.
+
+Later generators fixed many of these problems. Xorshift generators shuffle bits with exclusive or operations and shifts, and are extremely fast. The Mersenne Twister, published in 1998, became a default in many tools. It has an enormous period, 2 to the power of 19937 minus 1, so it will not repeat for an absurd length of time, and it passes many statistical tests. It is still unsuitable for security, because observing enough output lets you reconstruct its state and predict everything that follows.
+
+PCG, designed by Melissa O'Neill in 2014, scrambles each result with an output permutation, showing that a modest state can produce excellent output if the output function hides its structure.
+
+<Callout title="Period is not quality" tone="blue">
+A long period only means the sequence takes a long time to repeat. It says nothing about patterned early values, similar streams from nearby seeds, or whether an observer can predict the next value. Judge a generator by its behaviour and intended use, not by one impressive number.
+</Callout>
+
+## Seeds, reproducibility and why games love them
+
+The seed is where determinism becomes useful. If a simulation or test fails in an interesting way, replaying the exact sequence of random choices is gold. Scientific computing depends on this: a Monte Carlo study that cannot be reproduced cannot be checked, so researchers record the seed, generator and software version with their results.
+
+Games use seeds visibly: procedural generation builds worlds from one short code, and deterministic replays record the seed plus inputs instead of every frame. That requires every random decision to flow through the seeded generator, in the same order, on every machine.
+
+Seeding badly is a classic bug: time based seeds collide for processes started in the same second, and parallel workers need properly split independent streams, not merely seed plus worker number, which can create correlated streams.
+
+Seed size also sets a ceiling: a 32-bit seed allows only about four billion distinct streams, however good the generator is.
+
+## Entropy: borrowing randomness from the physical world
+
+To produce numbers nobody can predict, a computer must take in information from outside its deterministic program. That information is entropy, and operating systems work hard to collect it. Sources include precise timings of key presses and mouse movements, disk and network interrupts, hardware noise, and in modern processors, instructions that sample electronic noise inside the chip.
+
+The operating system mixes these inputs into an entropy pool and uses cryptographic techniques to stretch that material into a stream of output. Linux exposes this through the getrandom system call and /dev/urandom; other systems provide equivalents behind their cryptographic libraries, and browsers expose it through the Web Crypto API.
+
+Early boot is dangerous. Cloned virtual machines may have little entropy and could generate identical keys before their pools diverge, a failure repeatedly found in internet facing devices. Modern systems wait for initialisation, save a seed file across reboots, and add hardware randomness.
+
+Quantum generators measure processes such as photon detection that quantum mechanics treats as fundamentally unpredictable. For most software, a well seeded operating system generator is still the right answer.
+
+## Cryptographically secure generators
+
+A cryptographically secure pseudorandom number generator, or CSPRNG, adds a promise an ordinary PRNG does not make: even after seeing a large amount of output, an attacker cannot feasibly predict the next value or work backwards to earlier ones. Such generators are usually built from cryptographic primitives and reseeded with fresh entropy from time to time.
+
+This is what you must use for passwords, tokens, session identifiers, reset links, and anything where prediction would pay. In Python that means the secrets module rather than random. In JavaScript it means crypto.getRandomValues rather than Math.random. The friendly random function is for simulation and games; the separate, less convenient interface is for security, and the inconvenience is deliberate.
+
+| Need | Right tool | Why |
+| --- | --- | --- |
+| Game loot, shuffling a playlist | Ordinary PRNG | Fast, repeatable, prediction gains nobody anything |
+| Scientific simulation | Seeded PRNG, recorded seed | Results must be reproducible and checkable |
+| Procedural world from a code | Seeded PRNG | The same seed must rebuild the same world |
+| Session tokens and reset links | CSPRNG from the operating system | Prediction would allow account takeover |
+| Encryption keys and nonces | CSPRNG via a vetted library | Weak randomness silently breaks strong encryption |
+| Prize draw or audit sample | CSPRNG, often with a public process | Fairness must be defensible, not just plausible |
+
+The table is really about consequences. A card game played for fun and a card game played for money can share identical shuffling code and still need different generators underneath.
+
+## Why a fair shuffle is harder than it looks
+
+A deck of 52 cards has 52 factorial possible orders, so large that a well mixed deck has almost certainly never repeated. Choosing uniformly among those orders requires both the right algorithm and the right random source.
+
+The standard correct method is the Fisher-Yates shuffle. Working from the last position down to the second, pick a random index from the positions not yet fixed, including the current one, and swap. Each step makes an independent uniform choice, and the number of possible choice sequences exactly matches the number of permutations, so every ordering is equally likely, assuming the indices are uniform.
+
+Swapping every card with a random card from the whole deck is wrong: it gives 52 to the power of 52 swap sequences, which cannot divide evenly into 52 factorial permutations, so some orderings are more likely than others.
+
+A second trap is modulo bias. Suppose a generator produces values from 0 to 255 and you want 0 to 9. Taking the value modulo 10 feels natural, but 256 is not divisible by 10: residues 0 to 5 occur 26 times each and 6 to 9 occur 25 times, making some digits about four per cent more likely. Proper libraries avoid this with rejection sampling, discarding values in the leftover range and drawing again. A well tested randint or randbelow function does this care for you.
+
+Sampling without replacement has similar traps: reservoir sampling and related algorithms guarantee every subset is equally likely, while repeatedly picking and checking for duplicates becomes slow or biased as samples grow.
+
+```python
+import secrets
+
+# A token nobody should guess: use the operating system.
+token = secrets.token_urlsafe(32)
+
+# A fair shuffle: Fisher-Yates with unbiased indices.
+def shuffle(items):
+    result = list(items)
+    for i in range(len(result) - 1, 0, -1):
+        j = secrets.randbelow(i + 1)  # uniform 0 to i, no modulo bias
+        result[i], result[j] = result[j], result[i]
+    return result
+
+deck = list(range(52))
+print(token)
+print(shuffle(deck)[:5])
+```
+
+The point is the structure: unbiased indices, the correct swap range, and a generator matched to the stakes.
+
+## Testing randomness, and its limits
+
+Statistical suites such as Dieharder, TestU01 and the NIST tests check whether values are uniform, whether pairs and triples appear as often as they should, and whether correlations lurk at various lags. A generator that fails is definitely flawed. One that passes has merely not been caught yet.
+
+Tests detect structure, not predictability: the Mersenne Twister passes many tests while remaining predictable. Some tests also fail on truly random data by chance, so results need interpretation.
+
+Testing outcomes is often more useful: does your shuffle place each card equally often in each position, and does your simulation match known analytical results? Outcome tests catch integration mistakes generator tests never see.
+
+## Security, games and science pull in different directions
+
+Security wants unpredictability, accepts slower generation, and treats reproducibility as a vulnerability. A key that can be regenerated from a guessable seed is not private, and virtual machine snapshots are dangerous: roll a machine back and its generator may repeat values meant to be unique, including cryptographic nonces whose reuse can break encryption outright.
+
+Games want speed, feel and often reproducibility. Designers cheat in the player's favour, because true randomness feels unfair: a 90 per cent hit chance that misses three times running feels broken. Shuffled bags and pity timers trade purity for experience, which is fine unless real money rides on the outcome.
+
+Science wants volume, quality and reproducibility. Monte Carlo methods sample millions or billions of times, from particle paths to portfolio risk, and a subtly correlated generator biases the answer. Hence the care over generator choice, stream splitting and recorded seeds.
+
+<Callout title="Match the generator to the consequence" tone="green">
+Ask three questions before reaching for a random function. Must anyone be unable to predict this? Must I reproduce it exactly? What happens if the same value appears twice? The answers pick the tool more reliably than habit does.
+</Callout>
+
+## Common mistakes
+
+**Using the friendly random function for security.** Math.random and Python's random module are built for simulation, and their state can often be reconstructed from output. Tokens and keys need the secure generator.
+
+**Seeding with the time and hoping.** Time based seeds are guessable within a narrow window and collide when processes start together. Choose reproducibility seeds deliberately and record them; for unpredictability, do not seed a weak generator yourself.
+
+**Taking a remainder to fit a range.** Modulo reduction biases results whenever the generator's range is not an exact multiple of your target range. Use the library function that performs rejection sampling.
+
+**Inventing a shuffle.** Swapping every element with a random element from the whole list does not produce uniform permutations. Fisher-Yates is short, known and provably correct.
+
+**Reseeding constantly, or never.** The first destroys statistical properties; the second risks repeated values, especially after cloning a machine.
+
+**Assuming random means unique.** Identifiers collide according to the birthday paradox, much sooner than intuition expects. If uniqueness matters, check for collisions or use enough bits.
+
+## Frequently asked questions
+
+### Is computer randomness ever truly random?
+
+PRNG output never is, because the seed determines it fully. Output from a good entropy pool is unpredictable in practice, since it depends on physical events nobody can measure precisely enough to reproduce. Quantum generators aim for unpredictability in principle, but for almost all software the question is whether prediction is feasible.
+
+### Why did my shuffle or dice roller feel biased?
+
+We expect short sequences to look balanced, so genuine streaks feel rigged. Real bias is common too, usually from modulo reduction, a flawed shuffle, or time based reseeding. Test outcomes over many trials before deciding which explanation applies.
+
+### Can I use a simpler generator for speed?
+
+Modern generators such as PCG and xoshiro are fast and statistically strong, so there is rarely reason to accept a weak LCG for speed today. Record the generator and seed so the work can be reproduced.
+
+### How much randomness does a token need?
+
+At least 128 bits from a secure generator is a sound baseline. Character length only counts if each character is chosen uniformly and independently, which is another reason to use a vetted function.
+
+### What should I use by default?
+
+The secure generator for anything involving accounts, money, privacy or disputed fairness, and a seeded ordinary generator for games, tests and simulations. If you cannot tell which category you are in, use the secure option.
+
+<KeyPoints title="Key points">
+- Computers are deterministic, so PRNGs produce sequences that look random but are fully determined by their seed.
+- LCGs, xorshift, the Mersenne Twister and PCG differ in speed, statistical quality and predictability; a long period alone does not make a generator good.
+- Seeds enable reproducible simulations, procedural worlds and replays, but weak or repeated seeding creates duplicates and guessable streams.
+- Entropy from the physical world, pooled by the operating system, makes secure generation unpredictable, and CSPRNGs are required for tokens and keys.
+- A fair shuffle needs Fisher-Yates with unbiased indices; modulo reduction and naive swapping both introduce bias.
+- Statistical tests can expose flawed generators but cannot prove unpredictability, so match the generator to the consequence of prediction, repetition or bias.
+</KeyPoints>

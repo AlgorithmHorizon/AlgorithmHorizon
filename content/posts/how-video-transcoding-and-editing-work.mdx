@@ -1,0 +1,143 @@
+import { Callout } from '@/components/Callout';
+import { KeyPoints } from '@/components/KeyPoints';
+
+Cutting a video feels instant. You drag a clip, trim two seconds from the front, add a title, and press export. Behind that simple gesture, software may decode millions of pixels, rebuild frames that never existed as complete pictures, re-encode audio, and rewrite timing information so every player agrees on what happens when. Sometimes it does almost none of that work and finishes in seconds. The difference comes down to how video is stored, and whether your edit respects that structure or fights it.
+
+![Video timeline with keyframes, codec blocks and transcoding pipeline](/images/how-video-transcoding-and-editing-work.jpg)
+
+## A container is the box, a codec is the language inside
+
+A video file has at least two layers. The container, such as MP4, MKV, MOV or WebM, is the box. It holds one or more streams, usually video, audio, subtitles and metadata, along with indexes that help a player seek to a point in time. The codec is the method used to compress each stream. H.264, HEVC, AV1 and ProRes are video codecs. AAC, Opus and FLAC are audio codecs.
+
+This distinction explains many confusing errors. An MP4 file is not automatically H.264, and changing an extension changes nothing inside. A player may open the container, then fail on the codec, colour format, or a particular profile and level.
+
+<Callout title="Renaming a file is not converting it">
+Changing clip.mov to clip.mp4 only changes the name. The streams inside remain exactly as they were. A real conversion either rewraps those streams into a new container or decodes and re-encodes them with a codec. Those two operations have very different costs.
+</Callout>
+
+## Frames, groups of pictures and why cuts are not free
+
+Raw video is a sequence of complete frames. At 1920 by 1080 pixels, with three bytes per pixel, one uncompressed frame is about 6.2 megabytes. At 25 frames per second, that is roughly 155 megabytes every second before audio. Compression is not optional for normal use.
+
+Most delivery codecs do not store every frame in full. They store occasional keyframes, also called I-frames, which can be decoded on their own. Between keyframes, predicted frames describe changes from other frames. A P-frame refers to earlier pictures. A B-frame can refer to pictures before and after it in presentation order, which improves compression but means frames may be stored in a different order from the order in which they are shown.
+
+A group of pictures, or GOP, runs from one keyframe to just before the next. With keyframes every two seconds at 30 frames per second, each GOP holds about 60 frames. To display frame 47, a decoder may start at the keyframe and work forwards. Seeking works because the container index points to keyframes.
+
+That structure shapes editing. A cut exactly on a keyframe can often be made by copying compressed data. A cut in the middle of a GOP is harder. The frames after the cut may refer to pictures you have removed, so the editor must decode them, create a new keyframe at the cut point, and re-encode at least part of the surrounding material. This is why trimming a phone recording can be instant in one tool and trigger a full export in another.
+
+## Bitrate, quality targets and the meaning of CRF
+
+Bitrate is how many bits are spent per second. It is a budget, not a quality score. A calm interview at 8 megabits per second may look clean, while fast-moving sport at the same bitrate may smear, because the second scene contains far more changing detail. Resolution and frame rate matter too. Doubling either increases the amount of picture information that must be described.
+
+Constant bitrate spends a steady amount, suiting live systems that need predictable bandwidth. Variable bitrate spends more on difficult moments. Two-pass encoding analyses the file first, then allocates bits with knowledge of what is coming, which helps when a strict size limit applies.
+
+Many modern encoders offer a quality-based control instead. In x264 and x265, CRF, or Constant Rate Factor, aims for a consistent perceived quality and lets the bitrate vary. Lower CRF values mean higher quality and larger files. A change of about six points roughly halves or doubles the bitrate, although the result depends on the source. CRF 18 is often close to visually lossless for H.264, CRF 23 is a common default, and higher values suit smaller web files where some softness is acceptable.
+
+## Resolution, frame rate, colour and HDR
+
+Resolution states the pixel grid size, not the detail. Upscaling 720p footage to 4K adds pixels without recovering information never captured, though it can help if a platform treats larger uploads more kindly or titles need the larger canvas.
+
+Frame rate affects motion. Material shot at 24, 25, 30, 50 or 60 frames per second should normally be edited on a matching timeline. Converting rates means dropping, duplicating or interpolating frames, and interpolation can warp edges around fast objects. Slow motion is cleanest when the camera captured extra frames.
+
+Colour adds another layer. Most delivery video uses chroma subsampling, often written as 4:2:0, where colour detail is stored at lower resolution than brightness. Human vision is more sensitive to brightness, so this saves a great deal of space. It becomes a problem for green screen work, fine coloured text and heavy grading, where 4:2:2 or 4:4:4 material holds up better. Bit depth matters as well. Eight-bit video offers 256 levels per channel and can show banding in skies and shadows after grading. Ten-bit video offers 1024 levels and gives colour work far more room.
+
+HDR is not simply brighter video. It uses a wider colour gamut, usually Rec. 2020, a transfer function such as PQ or HLG, and metadata that tells a display how to map the image to its capabilities. If that metadata is stripped or misread during transcoding, the result can look washed out or overly dark even though the pixels were copied correctly. Colour space tags are part of the picture, not decorative labels.
+
+## Audio sync is a timing problem
+
+Video and audio are separate streams with separate clocks. Audio is sampled many thousands of times per second, commonly at 48 kHz in video production and 44.1 kHz in music. Editors work happily with 48 kHz because it divides neatly by common frame rates and is the standard for broadcast and film. Mixing sample rates is usually handled by resampling, but repeated conversions and poor tools can introduce drift or artefacts.
+
+Sync problems often come from variable frame rate recordings, where phones and screen recorders stamp each frame with its own time. Editors that assume a constant rate gradually pull picture and sound apart. Converting to a constant frame rate before editing prevents much mysterious lip-sync trouble.
+
+## Remuxing, transcoding, smart rendering and proxies
+
+Not every conversion decodes anything. Remuxing, also called rewrapping or stream copy, takes the existing compressed streams and places them in a new container. It is fast and lossless because the encoded data is unchanged. Remuxing is ideal when the codec is fine but the container is not, for example moving H.264 and AAC from MKV into MP4 for a player that expects MP4.
+
+Transcoding decodes and re-encodes. It can change codec, resolution, frame rate, bitrate and colour format. It is slower and, with lossy codecs, always discards something. The question is whether the new file serves a purpose that justifies that loss, such as smaller delivery size, wider compatibility, or an editing format that behaves better.
+
+Smart rendering sits between the two. The editor copies unchanged sections and re-encodes only around cuts, effects and titles, so exports stay quick. It needs source and output settings to match closely.
+
+Proxies solve a different problem. A proxy is a lower-resolution copy linked to the original footage. You edit with the light files, so playback stays smooth on a modest machine, then the editor relinks to the full-quality originals for export. Good proxies keep the same duration, frame rate, audio and timecode as the source. If any of those differ, the final conform can shift cuts or lose sync.
+
+| Operation | What changes | Speed | Quality effect |
+| --- | --- | --- | --- |
+| Remux or stream copy | Container only | Very fast | None |
+| Smart rendering | Sections near edits | Fast to moderate | Minimal, localised |
+| Transcode to delivery codec | Codec and often size | Moderate to slow | Some loss, by design |
+| Transcode to editing codec | Codec, larger files | Moderate | Small loss, easier editing |
+| Proxy creation | Extra low-resolution copy | Moderate | Original untouched |
+
+A simple remux with ffmpeg looks like this. The copy instruction tells it not to re-encode either stream.
+
+```bash
+ffmpeg -i input.mkv -map 0 -c copy output.mp4
+
+# A quality-based web encode, with audio converted to AAC
+ffmpeg -i master.mov -c:v libx264 -preset slow -crf 20 \
+  -pix_fmt yuv420p -c:a aac -b:a 160k web.mp4
+```
+
+## Hardware encoding and its trade-offs
+
+Modern graphics hardware can encode video in dedicated circuits. NVIDIA NVENC, Intel Quick Sync and Apple VideoToolbox are familiar examples. Hardware encoding is fast, frees the processor for other work, and is excellent for live streaming, screen recording and quick previews. For a long export, it can turn an overnight job into a coffee break.
+
+The trade-off is efficiency. At the same bitrate, a software encoder such as x264 with a slow preset often looks cleaner, especially in dark scenes. Hardware encoders have improved greatly, though, so test a difficult thirty seconds of your own footage both ways before deciding.
+
+## Generation loss, metadata and timecode
+
+Lossy encoding is not a reversible squeeze. Each transcode decodes an approximation, then approximates it again. Artefacts from the first encode become part of the picture that the second encoder tries to preserve. After several generations, edges soften, gradients band and mosquito noise gathers around text. Keeping a high-quality master and making every delivery file from that master avoids compounding the damage.
+
+Metadata deserves the same care. Creation time, camera settings, colour tags, rotation flags and location data may all live in the container. Some tools strip metadata by default. That can be desirable for privacy before publishing, but harmful in an archive, or when a phone video appears sideways because its rotation flag was dropped. Timecode labels frames so separate cameras and recorders can align material, and drop-frame timecode at 29.97 frames per second skips numbers in the count, not pictures, to stay close to real time. Resetting it during transcoding makes multicamera sync much harder.
+
+## Choosing settings for web, social and archive
+
+Start from the destination. For the web, H.264 in MP4 with AAC audio is the safest baseline, with HEVC or AV1 where support allows. Use a quality target, keep the native frame rate, and reframe vertical or square versions deliberately, with titles inside safe areas.
+
+Social platforms re-encode almost everything, so upload a clean, high-quality file, following each platform guidance, rather than an enormous lossless one. Check loudness too, because platforms normalise audio and a quiet mix stays quiet.
+
+For archives, keep camera originals where possible, plus a high-quality master with checksums and clear filenames. An archive holding only the small social export has preserved the advertisement and lost the work.
+
+## Common mistakes
+
+**Exporting from an export.** Each lossy generation compounds damage. Keep a master and derive delivery files from it.
+
+**Judging quality by bitrate alone.** Scene complexity, resolution, frame rate and codec all change what a bitrate means. Compare pictures, not numbers.
+
+**Ignoring variable frame rate.** Phone and screen recordings that drift out of sync often need constant frame rate conversion before editing.
+
+**Stripping colour and rotation metadata.** Washed-out HDR and sideways clips are frequently metadata problems, not pixel problems.
+
+**Cutting long GOP footage and expecting instant, lossless trims.** Mid-GOP cuts require re-encoding around the edit. That is normal, not a fault in the editor.
+
+**Making proxies that do not match the originals.** Different frame rates, durations or timecode will punish you at the final relink.
+
+## Frequently asked questions
+
+### Is transcoding always bad for quality?
+
+Lossy transcoding always discards something, but at a high enough quality target the visible effect can be negligible. The real risk is repeated generations and careless settings.
+
+### Why does a simple trim sometimes take so long?
+
+Because the cut may fall inside a group of pictures, or the export settings may not match the source. The editor then decodes and re-encodes far more than the few seconds you removed. Stream copy tools can trim quickly, but usually only at keyframes.
+
+### Which is better, H.264, HEVC or AV1?
+
+H.264 has the widest support. HEVC usually matches its quality at a lower bitrate. AV1 can be more efficient still, but encoding is slower and older devices may lack hardware decoding. Compatibility usually decides.
+
+### Should I edit with proxies or convert everything first?
+
+Use proxies when originals are heavy but you want full quality at export. Convert to an editing codec when the source format itself behaves badly in your editor, such as long GOP screen recordings. Either way, keep the originals untouched.
+
+### What frame rate should I export at?
+
+Normally the frame rate you shot and edited at. Changing it without a reason introduces duplicated, dropped or interpolated frames. Platforms accept the common rates, so there is rarely a benefit in forcing everything to one number.
+
+<KeyPoints title="Key points">
+- The container is the box and the codec is the compression method inside it. Changing an extension changes neither.
+- Keyframes and groups of pictures decide how freely footage can be sought and cut. Mid-GOP edits require re-encoding nearby frames.
+- Bitrate is a budget, not a quality score. Quality-based controls such as CRF adapt spending to scene complexity.
+- Resolution, frame rate, chroma subsampling, bit depth and HDR metadata all shape the result as much as codec choice.
+- Remuxing copies streams losslessly, smart rendering re-encodes only near edits, and proxies keep editing light while originals stay untouched.
+- Keep a high-quality master, derive web and social files from it, and preserve metadata and timecode where they matter.
+</KeyPoints>
