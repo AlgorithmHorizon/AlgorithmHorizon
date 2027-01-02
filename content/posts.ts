@@ -34,6 +34,58 @@ export type Post = {
 // light metadata list even as the catalogue grows toward 1,000 articles.
 export const posts: Post[] = [
   {
+    slug: 'how-pdf-files-work-inside', title: 'How PDF Files Work Inside: Objects, Cross-References, Fonts and Why a Page Looks the Same Everywhere',
+    description: 'Objects, cross-reference tables, content streams, embedded fonts and incremental updates: what is really inside a PDF and why text extraction is hard.',
+    category: 'Computer Science', date: '2027-01-02', tags: ['PDF', 'File Formats', 'Documents', 'Fonts', 'Rendering'],
+    readTime: 12, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/how-pdf-files-work-inside.jpg', popular: 94,
+    tools: [
+      { name: 'Compare PDF', url: 'https://meridianparagon.com/compare-pdf', blurb: 'Compare two PDF documents and spot the differences.' },
+      { name: 'Crop PDF', url: 'https://meridianparagon.com/crop-pdf', blurb: 'Crop PDF pages to the area you actually need.' },
+      { name: 'Flatten PDF', url: 'https://meridianparagon.com/flatten-pdf', blurb: 'Flatten form fields and annotations into the page.' },
+      { name: 'PDF Reader', url: 'https://meridianparagon.com/pdf-reader', blurb: 'Open and read a PDF directly in the browser.' },
+      { name: 'PDF to Text', url: 'https://meridianparagon.com/pdf-to-text', blurb: 'Extract the text layer from a PDF document.' },
+    ],
+  },
+  {
+    slug: 'how-video-transcoding-and-editing-work', title: 'How Video Transcoding and Editing Work: Containers, Codecs, Keyframes and the Cost of Every Cut',
+    description: 'Containers, codecs, keyframes, CRF, remuxing versus transcoding and hardware encoders: why every cut and conversion costs time or quality.',
+    category: 'Systems & Networks', date: '2027-01-02', tags: ['Video Editing', 'Transcoding', 'Codecs', 'Keyframes', 'FFmpeg'],
+    readTime: 12, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/how-video-transcoding-and-editing-work.jpg', popular: 93,
+    tools: [
+      { name: 'Video Cropper', url: 'https://meridianparagon.com/video-cropper', blurb: 'Crop a video to a new frame or aspect ratio.' },
+      { name: 'Video Info', url: 'https://meridianparagon.com/video-info', blurb: 'Inspect the codec, resolution and bitrate of a video.' },
+      { name: 'Video Looper', url: 'https://meridianparagon.com/video-looper', blurb: 'Loop a clip a set number of times.' },
+      { name: 'Video Metadata', url: 'https://meridianparagon.com/video-metadata', blurb: 'View the metadata stored inside a video file.' },
+      { name: 'Video Resizer', url: 'https://meridianparagon.com/video-resizer', blurb: 'Resize video dimensions for a target platform.' },
+    ],
+  },
+  {
+    slug: 'how-file-format-conversion-works', title: 'How File Format Conversion Works: Parsers, Intermediate Models and Why Layouts Sometimes Break',
+    description: 'Parsers, intermediate models, lossy and lossless conversion, fonts and formulas: why converted documents sometimes break and how to test fidelity.',
+    category: 'Software Engineering', date: '2027-01-02', tags: ['File Formats', 'Conversion', 'Parsers', 'Documents', 'Interoperability'],
+    readTime: 12, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/how-file-format-conversion-works.jpg', popular: 92,
+    tools: [
+      { name: 'Excel to PDF', url: 'https://meridianparagon.com/excel-to-pdf', blurb: 'Convert a spreadsheet into a fixed PDF layout.' },
+      { name: 'HTML to PDF', url: 'https://meridianparagon.com/html-to-pdf', blurb: 'Render a web page into a PDF document.' },
+      { name: 'JPG to PDF', url: 'https://meridianparagon.com/jpg-to-pdf', blurb: 'Turn images into a single PDF file.' },
+      { name: 'Markdown to Word', url: 'https://meridianparagon.com/markdown-to-word', blurb: 'Convert Markdown into an editable Word document.' },
+      { name: 'Word to PDF', url: 'https://meridianparagon.com/word-to-pdf', blurb: 'Convert a Word document into PDF.' },
+    ],
+  },
+  {
+    slug: 'how-computers-generate-randomness', title: 'How Computers Generate Randomness: Seeds, Entropy and Why a Fair Shuffle Is Harder Than It Looks',
+    description: 'Seeds, PRNGs, entropy pools, modulo bias and Fisher-Yates: how deterministic machines produce randomness for games, science and security.',
+    category: 'Computer Science', date: '2027-01-02', tags: ['Randomness', 'PRNG', 'Entropy', 'Algorithms', 'Security'],
+    readTime: 12, author: 'AlgorithmHorizon Editorial Team', authorInitials: 'AH', image: '/images/how-computers-generate-randomness.jpg', popular: 95,
+    tools: [
+      { name: 'Dice and Coin', url: 'https://meridianparagon.com/dice-and-coin', blurb: 'Roll dice and flip a coin in the browser.' },
+      { name: 'Random Name Generator', url: 'https://meridianparagon.com/random-name-generator', blurb: 'Generate random names for characters and tests.' },
+      { name: 'Random Name Picker', url: 'https://meridianparagon.com/random-name-picker', blurb: 'Pick a winner fairly from a list of names.' },
+      { name: 'Rock Paper Scissors', url: 'https://meridianparagon.com/rock-paper-scissors', blurb: 'Play rock paper scissors against the computer.' },
+      { name: 'Wheel Spinner', url: 'https://meridianparagon.com/wheel-spinner', blurb: 'Spin a wheel to choose between options.' },
+    ],
+  },
+  {
     slug: 'how-unicode-and-text-encoding-work', title: 'How Unicode and Text Encoding Work: Code Points, UTF-8, Emoji and Why Text Turns Into Gibberish',
     description: 'ASCII, code pages, Unicode code points, UTF-8, grapheme clusters, normalisation and emoji sequences: how text becomes bytes and why it sometimes breaks.',
     category: 'Computer Science', date: '2026-12-30', tags: ['Unicode', 'UTF-8', 'Text Encoding', 'Emoji', 'Programming'],
